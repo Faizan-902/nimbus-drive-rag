@@ -1,0 +1,9 @@
+.*
+!.gitignore
+!.dockerignore
+__pycache__/
+*.pem
+*.json
+!examples/*.json
+data/
+*.sqlite*

@@ -1,0 +1,173 @@
+{
+  "before": {
+    "sync": {
+      "indexed": 9,
+      "skipped": {
+        "Edge_Cases/Board_Minutes_Locked.pdf": "locked",
+        "Edge_Cases/Corrupt_Report.pdf": "invalid",
+        "Edge_Cases/Empty_Notes.txt": "empty",
+        "Edge_Cases/Office_Photo.png": "unsupported"
+      },
+      "removed": 0,
+      "reused": 0,
+      "chunks": 83
+    },
+    "answers": [
+      {
+        "query": "What is our refund policy?",
+        "answer": "Refund window: Customers may request a refund within 14 days of delivery. Conditions: Items must be unused and in original packaging. Perishable goods and gift cards are not refundable. Processing: Approved refunds are paid to the original payment method within 7 working days. Restocking fee: none.",
+        "sources": [
+          "Refund_Policy.pdf"
+        ]
+      },
+      {
+        "query": "What are our company policies on compliance?",
+        "answer": "Our company policies on compliance are as follows:\n- Employees must declare any gift worth more than INR 2,000 within 5 working days.\n- Customer invoices are retained for 8 years.\n- CCTV footage is retained for 30 days.\n- Report suspected violations to the Compliance Officer or the anonymous ethics mailbox.\n- Retaliation is prohibited.\n- All staff complete compliance training every year by 30 June.",
+        "sources": [
+          "Compliance_Policy.docx"
+        ]
+      },
+      {
+        "query": "How many earned leaves does an intern get?",
+        "answer": "Employment type: Intern. Earned: 6.",
+        "sources": [
+          "Leave_Policy.docx"
+        ]
+      },
+      {
+        "query": "What is the hotel limit for grade G7 in a Tier 2 city?",
+        "answer": "Grade and city tier: G7, Tier 2. Hotel (INR): 6400.",
+        "sources": [
+          "Travel_Expense_Policy.pdf"
+        ]
+      },
+      {
+        "query": "What should I do if I lose my laptop?",
+        "answer": "Report a lost or stolen laptop to the IT helpdesk within 2 hours.",
+        "sources": [
+          "IT_Security_SOP.txt"
+        ]
+      },
+      {
+        "query": "What does SOP-SEC-014 cover?",
+        "answer": "SOP-SEC-014 covers the procedures for handling laptop loss and security incidents, including reporting, account locking, password requirements, and police reporting.",
+        "sources": [
+          "IT_Security_SOP.txt"
+        ]
+      },
+      {
+        "query": "What is the annual learning budget?",
+        "answer": "INR 25,000",
+        "sources": [
+          "Employee_Handbook.pdf"
+        ]
+      },
+      {
+        "query": "What are the payment terms with Kaveri Logistics?",
+        "answer": "Payment terms: 45 days from invoice date, Late delivery penalty: 2 percent per week",
+        "sources": [
+          "Vendor_Agreement_Scanned.pdf"
+        ]
+      },
+      {
+        "query": "When are supplier deliveries?",
+        "answer": "Every Tuesday and Friday",
+        "sources": [
+          "Supplier_Email.txt"
+        ]
+      },
+      {
+        "query": "What is the CEO's salary?",
+        "answer": "I couldn't find that in the indexed documents.",
+        "sources": []
+      },
+      {
+        "query": "What is our stock option policy?",
+        "answer": "I couldn't find that in the indexed documents.",
+        "sources": []
+      }
+    ]
+  },
+  "after": {
+    "sync": {
+      "indexed": 1,
+      "skipped": {},
+      "removed": 1,
+      "reused": 11,
+      "chunks": 79
+    },
+    "answers": [
+      {
+        "query": "What is our refund policy?",
+        "answer": "Refund Policy\nDocument control\nPolicy code POL-REF-002. Version 3.0. Effective 1 December 2026.\nRefund window\nCustomers may request a refund within 10 days of delivery.\nConditions\nItems must be unused and in original packaging. Perishable goods and gift cards are not refundable.\nProcessing\nApproved refunds are paid to the original payment method within 7 working days. Restocking fee: none.",
+        "sources": [
+          "Refund_Policy.pdf"
+        ]
+      },
+      {
+        "query": "What are our company policies on compliance?",
+        "answer": "Our company policies on compliance are as follows:\n- Employees must declare any gift worth more than INR 2,000 within 5 working days.\n- Customer invoices are retained for 8 years.\n- CCTV footage is retained for 30 days.\n- Report suspected violations to the Compliance Officer or the anonymous ethics mailbox.\n- Retaliation is prohibited.\n- All staff complete compliance training every year by 30 June.",
+        "sources": [
+          "Compliance_Policy.docx"
+        ]
+      },
+      {
+        "query": "How many earned leaves does an intern get?",
+        "answer": "I couldn't find that in the indexed documents.",
+        "sources": []
+      },
+      {
+        "query": "What is the hotel limit for grade G7 in a Tier 2 city?",
+        "answer": "Grade and city tier: G7, Tier 2. Hotel (INR): 6400.",
+        "sources": [
+          "Travel_Expense_Policy.pdf"
+        ]
+      },
+      {
+        "query": "What should I do if I lose my laptop?",
+        "answer": "Report a lost or stolen laptop to the IT helpdesk within 2 hours.",
+        "sources": [
+          "SOP-SEC-014.txt"
+        ]
+      },
+      {
+        "query": "What does SOP-SEC-014 cover?",
+        "answer": "SOP-SEC-014 covers the procedures for handling laptop loss and security incidents, including reporting, account locking, password requirements, and incident escalation.",
+        "sources": [
+          "SOP-SEC-014.txt"
+        ]
+      },
+      {
+        "query": "What is the annual learning budget?",
+        "answer": "INR 25,000",
+        "sources": [
+          "Employee_Handbook.pdf"
+        ]
+      },
+      {
+        "query": "What are the payment terms with Kaveri Logistics?",
+        "answer": "Payment terms: 45 days from invoice date, Termination notice: 60 days, Late delivery penalty: 2 percent per week",
+        "sources": [
+          "Vendor_Agreement_Scanned.pdf"
+        ]
+      },
+      {
+        "query": "When are supplier deliveries?",
+        "answer": "Every Tuesday and Friday",
+        "sources": [
+          "Supplier_Email.txt"
+        ]
+      },
+      {
+        "query": "What is the CEO's salary?",
+        "answer": "I couldn't find that in the indexed documents.",
+        "sources": []
+      },
+      {
+        "query": "What is our stock option policy?",
+        "answer": "I couldn't find that in the indexed documents.",
+        "sources": []
+      }
+    ]
+  }
+}

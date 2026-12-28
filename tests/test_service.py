@@ -1,0 +1,222 @@
+import io
+
+import httpx
+import numpy as np
+import pytest
+from docx import Document
+from fastapi.testclient import TestClient
+
+from api import main
+from connectors.drive import DOC, FOLDER, WORD, Drive, Local
+from processing.extract import windows
+from search import answer, store
+
+
+@pytest.fixture
+def folder(tmp_path, monkeypatch):
+    path = tmp_path / "root"
+    path.mkdir()
+    monkeypatch.setenv("INDEX_DB", str(tmp_path / "index.sqlite"))
+    monkeypatch.setenv("LOCAL_DIR", str(path))
+    monkeypatch.setattr(
+        store, "embed", lambda texts: [np.array([1, 0], dtype="float32") for _ in texts]
+    )
+    monkeypatch.setattr(
+        answer, "query_vector", lambda q: np.array([1, 0], dtype="float32")
+    )
+    return path
+
+
+def test_drive(folder):
+    doc = Document()
+    doc.add_paragraph("Test policy")
+    buf = io.BytesIO()
+    doc.save(buf)
+    calls = []
+
+    def response(request):
+        path, args = request.url.path, request.url.params
+        calls.append(path)
+        if path.endswith("/root"):
+            return httpx.Response(200, json={"name": "Samples", "mimeType": FOLDER})
+        if path.endswith("/d/export"):
+            assert args["mimeType"] == WORD
+            return httpx.Response(200, content=buf.getvalue())
+        if path.endswith("/f"):
+            assert args["alt"] == "media"
+            return httpx.Response(200, content=b"Other policy")
+        assert "trashed = false" in args["q"]
+        if "'sub'" in args["q"]:
+            return httpx.Response(
+                200,
+                json={
+                    "files": [
+                        {"id": "d", "name": "Rules", "mimeType": DOC, "version": "3"}
+                    ]
+                },
+            )
+        if args.get("pageToken") == "next":
+            return httpx.Response(
+                200,
+                json={
+                    "files": [
+                        {
+                            "id": "f",
+                            "name": "file.txt",
+                            "mimeType": "text/plain",
+                            "version": "1",
+                        }
+                    ]
+                },
+            )
+        assert "'root'" in args["q"]
+        return httpx.Response(
+            200,
+            json={
+                "files": [
+                    {"id": "sub", "name": "HR", "mimeType": FOLDER},
+                    {"id": "private", "name": "Restricted", "mimeType": FOLDER},
+                ],
+                "nextPageToken": "next",
+            },
+        )
+
+    drive = Drive("root", httpx.Client(transport=httpx.MockTransport(response)))
+    assert store.sync(drive)["indexed"] == 2
+    assert store.sync(drive)["reused"] == 2
+    assert sum(c.endswith("/export") for c in calls) == 1
+    item, _vector = next(store.load("Rules"))
+    assert (item["source"], item["chunk_text"], item["path"]) == (
+        "gdrive",
+        "Test policy",
+        "HR/Rules",
+    )
+
+
+def test_rollback(folder, monkeypatch):
+    f = folder / "one.txt"
+    f.write_text("first")
+    store.sync(Local(folder))
+    f.write_text("second")
+
+    def broken(texts):
+        raise RuntimeError()
+
+    monkeypatch.setattr(store, "embed", broken)
+    with pytest.raises(RuntimeError):
+        store.sync(Local(folder))
+    assert next(store.load())[0]["chunk_text"] == "first"
+    bad = Drive(
+        "root",
+        httpx.Client(
+            transport=httpx.MockTransport(
+                lambda req: httpx.Response(
+                    200,
+                    json={"mimeType": FOLDER, "name": "root", "incompleteSearch": True},
+                )
+            )
+        ),
+    )
+    with pytest.raises(RuntimeError):
+        store.sync(bad)
+    assert len(list(store.load())) == 1
+
+
+def test_api(folder, monkeypatch):
+    client = TestClient(main.app)
+    for q in (" ", "a" * 501):
+        assert client.post("/ask", json={"query": q}).status_code == 422
+    with main.writer:
+        assert client.post("/sync-drive").status_code == 409
+    for name in ("one", "two"):
+        (folder / (name + ".txt")).write_text("Test policy " + name)
+    assert client.post("/sync-drive").json()["indexed"] == 2
+
+    def chat(*args, **kwargs):
+        assert "policy two" in str(kwargs) and "policy one" not in str(kwargs)
+        return {"message": {"content": '{"answer":"two","citations":[1]}'}}
+
+    monkeypatch.setattr(answer, "post", chat)
+    assert client.post("/ask", json={"query": "policy", "file_name": "two.txt"}).json()[
+        "sources"
+    ] == ["two.txt"]
+    assert answer.ask("test", "missing") == answer.UNKNOWN
+    monkeypatch.setattr(
+        answer,
+        "post",
+        lambda *a, **k: {"message": {"content": '{"answer":"oops","citations":[9]}'}},
+    )
+    assert answer.ask("test") == answer.UNKNOWN
+
+
+def test_windows():
+    text = "A sentence with meaning. " * 150 + "Final."
+    chunks = list(windows(text))
+    assert all(0 < len(c) <= 900 for c in chunks)
+    assert chunks[-1].endswith("Final.") and len(chunks) > 1
+
+
+def test_cache_and_batch(monkeypatch):
+    from embedding import ollama
+
+    sizes = []
+
+    def fake(endpoint, **kwargs):
+        assert endpoint == "embed"
+        sizes.append(len(kwargs["input"]))
+        return {"embeddings": [[3.0, 4.0]] * sizes[-1]}
+
+    monkeypatch.setattr(ollama, "post", fake)
+    ollama.query_vector.cache_clear()
+    try:
+        assert len(ollama.embed(["doc"] * 33)) == 33
+        for _ in range(2):
+            np.testing.assert_allclose(ollama.query_vector("query"), [0.6, 0.8])
+        assert sizes == [16, 16, 1, 1]
+    finally:
+        ollama.query_vector.cache_clear()
+
+
+def test_no_stale_content(folder):
+    path = folder / "original.txt"
+    path.write_text("Current")
+    store.sync(Local(folder))
+    renamed = path.rename(folder / "renamed.txt")
+    assert store.sync(Local(folder))["reused"] == 1
+    assert next(store.load())[0]["file_name"] == renamed.name
+    renamed.write_bytes(b"")
+    assert store.sync(Local(folder))["chunks"] == 0
+    renamed.unlink()
+    assert store.sync(Local(folder))["removed"] == 1
+
+
+def test_drive_auth(monkeypatch):
+    import google.auth
+    from google.auth.credentials import AnonymousCredentials
+    from google.auth.transport.requests import AuthorizedSession
+
+    def credentials(scopes):
+        assert scopes == ["https://www.googleapis.com/auth/drive.readonly"]
+        return AnonymousCredentials(), None
+
+    monkeypatch.setattr(google.auth, "default", credentials)
+    monkeypatch.setenv("DRIVE_FOLDER_ID", "sample-root")
+    drive = Drive.connect()
+    assert isinstance(drive.client, AuthorizedSession)
+    assert drive.root == "sample-root"
+
+
+def test_numeric_keys_and_plural_terms(folder, monkeypatch):
+    (folder / "rates.txt").write_text(
+        "Grade and city tier: G9, Tier 2 | Hotel (INR): 7800"
+    )
+    (folder / "rules.txt").write_text("Passwords must be at least 14 characters.")
+    store.sync(Local(folder))
+    assert not answer.retrieve(
+        "What is the hotel limit for G99 in Tier 2?", "rates.txt"
+    )
+    assert answer.retrieve("What is the hotel limit for G9 in Tier 2?", "rates.txt")
+    monkeypatch.setattr(
+        answer, "query_vector", lambda q: np.array([0.589, 0.808], dtype="float32")
+    )
+    assert answer.retrieve("What is the password length requirement?", "rules.txt")
