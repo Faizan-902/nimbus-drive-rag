@@ -5,7 +5,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 
-from connectors.drive import configured
+from connectors.drive import FolderAccessError, configured
 from search import answer, store
 
 app = FastAPI(title="Nimbus Drive Q&A")
@@ -32,6 +32,8 @@ async def execute(fn, *args):
         return await run_in_threadpool(fn, *args)
     except HTTPException:
         raise
+    except FolderAccessError as exc:
+        raise HTTPException(503, str(exc)) from exc
     except Exception as exc:
         logging.getLogger(__name__).error(
             "Failed %s (%s)", fn.__name__, type(exc).__name__

@@ -23,6 +23,10 @@ class File:
     native: bool = False
 
 
+class FolderAccessError(Exception):
+    """The configured folder is missing or inaccessible to this identity."""
+
+
 class Drive:
     source = "gdrive"
 
@@ -65,6 +69,11 @@ class Drive:
             params=params,
             timeout=60,
         )
+        if suffix == "/" + self.root and response.status_code == 404:
+            raise FolderAccessError(
+                "Drive folder unavailable. Check DRIVE_FOLDER_ID and share the folder "
+                "with the configured account as Viewer."
+            )
         response.raise_for_status()
         return response
 

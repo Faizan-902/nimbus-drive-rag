@@ -240,3 +240,16 @@ def test_keyless_drive_auth(monkeypatch):
     monkeypatch.setenv("DRIVE_SERVICE_ACCOUNT", "invalid")
     with pytest.raises(ValueError):
         Drive.connect()
+
+
+def test_drive_missing_share_preserves_snapshot(folder, monkeypatch):
+    (folder / "policy.txt").write_text("Existing policy")
+    store.sync(Local(folder))
+    transport = httpx.MockTransport(lambda request: httpx.Response(404))
+    drive = Drive("private-root", httpx.Client(transport=transport))
+    monkeypatch.setattr(main, "configured", lambda: drive)
+    response = TestClient(main.app).post("/sync-drive")
+    assert response.status_code == 503
+    assert "Viewer" in response.json()["detail"]
+    assert "private-root" not in response.text
+    assert next(store.load())[0]["chunk_text"] == "Existing policy"
