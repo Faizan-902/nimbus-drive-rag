@@ -253,3 +253,53 @@ def test_drive_missing_share_preserves_snapshot(folder, monkeypatch):
     assert "Viewer" in response.json()["detail"]
     assert "private-root" not in response.text
     assert next(store.load())[0]["chunk_text"] == "Existing policy"
+
+
+def test_drive_incremental_downloads(folder):
+    import hashlib
+
+    files = {
+        "a": ("policy.txt", b"14 days"),
+        "b": ("notes.txt", b"SOP"),
+        "c": ("leave.txt", b"6"),
+    }
+    downloads = []
+    version = 1
+
+    def handle(request):
+        path = request.url.path
+        if path.endswith("/root"):
+            return httpx.Response(200, json={"name": "Sample", "mimeType": FOLDER})
+        if path.endswith("/files"):
+            assert "sha256Checksum" in request.url.params["fields"]
+            entries = [
+                {
+                    "id": key,
+                    "name": name,
+                    "version": str(version),
+                    "mimeType": "text/plain",
+                    "sha256Checksum": hashlib.sha256(body).hexdigest(),
+                }
+                for key, (name, body) in files.items()
+            ]
+            return httpx.Response(200, json={"files": entries})
+        key = path.rsplit("/", 1)[1]
+        downloads.append(key)
+        return httpx.Response(200, content=files[key][1])
+
+    drive = Drive("root", httpx.Client(transport=httpx.MockTransport(handle)))
+    assert store.sync(drive)["indexed"] == 3
+    downloads.clear()
+    assert store.sync(drive)["reused"] == 3
+    assert downloads == []
+    version += 1
+    files["a"] = ("policy.txt", b"10 days")
+    files["b"] = ("renamed.txt", b"SOP")
+    del files["c"]
+    report = store.sync(drive)
+    assert report["indexed"] == report["reused"] == report["removed"] == 1
+    assert downloads == ["a"]
+    assert {(r["file_name"], r["chunk_text"]) for r, _ in store.load()} == {
+        ("policy.txt", "10 days"),
+        ("renamed.txt", "SOP"),
+    }

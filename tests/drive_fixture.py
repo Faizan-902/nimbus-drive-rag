@@ -45,8 +45,9 @@ def simulated(root):
                         "id": identity(file),
                         "mimeType": mime,
                         "name": file.stem if native else file.name,
-                        "version": "1"
-                        if file.is_dir()
+                        "version": str(file.stat().st_ctime_ns),
+                        "sha256Checksum": None
+                        if file.is_dir() or native
                         else hashlib.sha256(file.read_bytes()).hexdigest(),
                     }
                 )

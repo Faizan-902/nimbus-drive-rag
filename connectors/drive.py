@@ -94,7 +94,7 @@ class Drive:
         while True:
             result = self.get(
                 q=f"'{parent}' in parents and trashed = false",
-                fields="nextPageToken,incompleteSearch,files(id,name,mimeType,version)",
+                fields="nextPageToken,incompleteSearch,files(id,name,mimeType,version,sha256Checksum)",
                 pageSize=1000,
                 pageToken=token,
                 supportsAllDrives="true",
@@ -109,11 +109,17 @@ class Drive:
                     if name.strip().casefold() not in BLOCKED:
                         yield from self.walk(fid, path + "/")
                 else:
+                    # Renames can change Drive's version without changing file bytes.
+                    # Native Google Docs have no binary checksum.
+                    checksum = item.get("sha256Checksum") if mime != DOC else None
+                    revision = (
+                        f"sha256:{checksum}" if checksum else str(item["version"])
+                    )
                     yield File(
                         fid,
                         name,
                         path,
-                        str(item["version"]),
+                        revision,
                         KINDS.get(mime, ""),
                         mime == DOC,
                     )
