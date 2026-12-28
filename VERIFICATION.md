@@ -6,8 +6,8 @@ The test corpus has 16 fictional business files. No original sample documents, D
 
 | Assignment item | Implementation | Verification |
 |---|---|---|
-| A. OAuth or service account, fetch Drive PDFs, Docs and text, POST /sync-drive, local storage | Google Application Default Credentials and AuthorizedSession, Drive v3 list, media download, DOCX export, SQLite | Direct and impersonated credential construction tested with stub credentials. HTTP simulation covers pagination, folders, downloads, export and reuse. Actual native Docs converted and exported separately. Live service-account impersonation and Drive identity verified. Full folder sync pending Viewer access. |
-| B. Extract, normalize, split, attach doc_id, file_name and source=gdrive | processing/extract.py and search/store.py | Both export tables and PDF rows checked. Source tags checked on every indexed sample passage in simulation. Local records intentionally use local. |
+| A. OAuth or service account, fetch Drive PDFs, Docs and text, POST /sync-drive, local storage | Google Application Default Credentials and AuthorizedSession, Drive v3 list, media download, DOCX export, SQLite | Direct and impersonated credential construction tested with stub credentials. HTTP simulation covers pagination, folders, downloads, export and reuse. Actual native Docs converted and exported separately. Live service-account impersonation and Drive identity verified. Live folder sync passed with Viewer access, 11/11 answers and 13/13 unchanged files reused. |
+| B. Extract, normalize, split, attach doc_id, file_name and source=gdrive | processing/extract.py and search/store.py | Both export tables and PDF rows checked. Document IDs and source tags checked on every live indexed passage. Local records intentionally use local. |
 | C. Embedding model and batching | mxbai-embed-large via Ollama | Real inference on the corpus. Unit test verifies batch sizes 16, 16, 1 for 33 inputs and unit vector normalization. |
 | D. Chunk text, embeddings, metadata and FAISS | SQLite stores the durable rows. FAISS IndexFlatIP is rebuilt in memory for each filtered query. | Both sample runs reload vectors across requests. Edit and removal checks detect stale chunks. |
 | E–F. POST /ask, query vector, top relevant chunks, LLM, answer and sources | FastAPI, FAISS, lexical reranking, Llama 3.2 3B and citation validation | Two rounds of 11 questions on both adapters with real local models. Invalid citation and unknown-file tests also passed. |
@@ -15,6 +15,21 @@ The test corpus has 16 fictional business files. No original sample documents, D
 | Strong candidate criteria | Header-aware rows, page windows, relevance cutoff, typed requests, evidence and source names | The second-page travel rate and embedded handbook fact were found. Whitespace and oversized requests return 422. |
 | Exceptional criteria | Version-based incremental sync, persisted vector reuse, LRU query cache, exact filename filter, asynchronous endpoints | Tests cover no-change sync, mutation, cache, filtering, rollback and 409 conflict. Blocking stages run on a worker thread in sequence. No durable job queue or parallel ingestion. |
 | Deliverables | Git repository, setup and architecture README, sample outputs, this report | Deployment is optional and was omitted. The service is intended for a single trusted user. |
+
+## Live Drive integration
+
+The Python application used real Drive v3 requests, Google Docs exports, local Ollama inference, SQLite and FAISS through FastAPI. The original nested Drive folder passed **11/11 questions** and an unchanged sync. For the mutation run, the owner session copied the 13 eligible files into a separate flat Drive folder. The app remained a Viewer throughout. The same 11 questions passed both before and after the changes, **22/22 checks**. These runs reuse the same questions.
+
+| Live sync on disposable copies | Newly indexed | Reused | Removed | New skips | Chunks |
+|---|---:|---:|---:|---:|---:|
+| Initial | 9 | 0 | 0 | 4 | 83 |
+| Unchanged | 0 | 13 | 0 | 0 | 83 |
+| PDF revision, SOP rename and leave removal | 1 | 11 | 1 | 0 | 79 |
+| Unchanged after edits | 0 | 12 | 0 | 0 | 79 |
+
+The owner session replaced the PDF bytes in place, renamed the SOP and moved the native leave Doc to Trash. The test confirmed stable IDs for both retained files, removal of the old policy text and leave chunks, updated citations and abstention for intern leave. The original folder was checked separately over localhost HTTP after the changes. It retained the 14-day answer, six earned leaves and original SOP name.
+
+Run `python -m tests.live_drive` for the read-only original folder test. See the [setup instructions](README.md#google-drive-setup) for the optional `--changes` test on disposable copies.
 
 ## Measured results
 
@@ -44,6 +59,6 @@ The small model initially returned empty citation arrays. Structured generation 
 
 ## Boundaries
 
-A separately authorized Drive connection was used to prepare and inspect the test folder. The zero-byte upload was rejected and represented by a newline on Drive. The unchanged local zero-byte fixture was tested. Native Docs were exported as DOCX and parsed, preserving the leave table and compliance values. A one-off replay of the initial Drive snapshot through the API returned the expected sources on 11/11 questions. That replay used the downloaded PDFs and text and both native exports. The connector could not decode Latin-1, so the replay used the local cafeteria file after matching its checksum to Drive metadata. The application used local Application Default Credentials to obtain a short-lived service-account token. Drive returned HTTP 200 for the expected service identity. Before folder sharing, Drive returned 404 on the root lookup. The API now returns a specific 503 with setup guidance. A regression test verifies that this failure preserves the prior snapshot. The mutation tests used disposable copies. The Drive folder stays in its initial state.
+The live app used Application Default Credentials to impersonate a service account with a read-only Drive token. Drive confirmed the original folder was readable and could not be edited by that identity. The application downloaded the Latin-1 file and parsed both actual native Google Docs via DOCX export. The upload tool rejected the zero-byte file, so its Drive copy contains one newline. The local test covers the original zero-byte file. An earlier 404 on the folder lookup prompted a new 503 response with setup guidance and a regression test for preserving the previous snapshot.
 
 For a larger deployment, enforce identity and ACLs before retrieval, track changes and revocation, cap file sizes and OCR resources, persist a versioned search index and move sync to a queue. The current full listing and exact vector scan are linear. Prompt filtering is a heuristic and valid citation IDs do not prove entailment. Layout detection assumes aligned PDF columns and a header row. Thresholds were tuned on this small corpus and need independent evaluation. Model outages preserve the previous snapshot, which may contain recently revoked documents.

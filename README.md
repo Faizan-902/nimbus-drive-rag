@@ -66,7 +66,13 @@ uvicorn api.main:app --host 127.0.0.1 --port 8000 --workers 1
 
 DRIVE_SERVICE_ACCOUNT enables [service account impersonation](https://docs.cloud.google.com/docs/authentication/use-service-account-impersonation). Google Auth uses your existing Application Default Credentials to request a 30-minute token scoped to Drive read-only. Keep the Token Creator grant limited to this service account. If your environment already supplies service account credentials directly, unset DRIVE_SERVICE_ACCOUNT and use those credentials through ADC. Keep all credential files outside the repository.
 
-4. Call the same two endpoints. For the change test, upload sync_changes/Refund_Policy.pdf as a new version of the existing refund PDF, rename IT_Security_SOP.txt to SOP-SEC-014.txt and trash the Leave_Policy Google Doc. Sync again. Expect 10 days, the new SOP name and abstention for intern leave. The connector itself makes only read requests.
+4. For the optional live change test, point DRIVE_FOLDER_ID at a disposable copy of the initial corpus with Viewer access. Run `python -m tests.live_drive --changes`. The script performs the initial checks, then pauses. As the owner of the copy, apply these changes in Drive before pressing Enter.
+
+   - Upload sync_changes/Refund_Policy.pdf as a new **version** of the existing PDF, keeping its file ID.
+   - Rename IT_Security_SOP.txt to SOP-SEC-014.txt.
+   - Move the Leave_Policy Google Doc to Trash.
+
+   The test checks file IDs, removal of stale chunks, the new 10-day window, the renamed citation and abstention on intern leave. It repeats all 11 questions and performs a final unchanged sync. The connector makes only read requests. Restore DRIVE_FOLDER_ID to the original folder before starting the server.
 
 Use a fresh INDEX_DB when switching folders, users, model revisions or parsing rules. The API reads the last successful snapshot until a new sync commits. Keep it on loopback. There is no application login, per-user Drive ACL replication or immediate revocation. Anyone with access to this API can read indexed evidence. Protect the database like the documents.
 
