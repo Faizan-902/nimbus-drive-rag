@@ -191,6 +191,7 @@ def test_no_stale_content(folder):
 
 
 def test_drive_auth(monkeypatch):
+    monkeypatch.delenv("DRIVE_SERVICE_ACCOUNT", raising=False)
     import google.auth
     from google.auth.credentials import AnonymousCredentials
     from google.auth.transport.requests import AuthorizedSession
@@ -220,3 +221,22 @@ def test_numeric_keys_and_plural_terms(folder, monkeypatch):
         answer, "query_vector", lambda q: np.array([0.589, 0.808], dtype="float32")
     )
     assert answer.retrieve("What is the password length requirement?", "rules.txt")
+
+
+def test_keyless_drive_auth(monkeypatch):
+    import google.auth
+    from google.auth import impersonated_credentials
+    from google.auth.credentials import AnonymousCredentials
+
+    target = "reader@demo-project.iam.gserviceaccount.com"
+    monkeypatch.setenv("DRIVE_FOLDER_ID", "test-root")
+    monkeypatch.setenv("DRIVE_SERVICE_ACCOUNT", target)
+    monkeypatch.setattr(
+        google.auth, "default", lambda scopes: (AnonymousCredentials(), None)
+    )
+    credentials = Drive.connect().client.credentials
+    assert isinstance(credentials, impersonated_credentials.Credentials)
+    assert credentials.service_account_email == target
+    monkeypatch.setenv("DRIVE_SERVICE_ACCOUNT", "invalid")
+    with pytest.raises(ValueError):
+        Drive.connect()

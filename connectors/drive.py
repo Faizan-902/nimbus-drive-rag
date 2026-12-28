@@ -36,10 +36,28 @@ class Drive:
         import google.auth
         from google.auth.transport.requests import AuthorizedSession
 
-        credentials, _ = google.auth.default(
-            scopes=["https://www.googleapis.com/auth/drive.readonly"]
-        )
-        return cls(os.environ["DRIVE_FOLDER_ID"], AuthorizedSession(credentials))
+        root = os.environ["DRIVE_FOLDER_ID"]
+        scopes = ["https://www.googleapis.com/auth/drive.readonly"]
+        target = os.getenv("DRIVE_SERVICE_ACCOUNT")
+        if target:
+            from google.auth import impersonated_credentials
+
+            if not re.fullmatch(
+                r"[a-z0-9-]+@[a-z0-9-]+\.iam\.gserviceaccount\.com", target
+            ):
+                raise ValueError("Expected a service account email")
+            source, _ = google.auth.default(
+                scopes=["https://www.googleapis.com/auth/cloud-platform"]
+            )
+            credentials = impersonated_credentials.Credentials(
+                source_credentials=source,
+                target_principal=target,
+                target_scopes=scopes,
+                lifetime=1800,
+            )
+        else:
+            credentials, _ = google.auth.default(scopes=scopes)
+        return cls(root, AuthorizedSession(credentials))
 
     def get(self, suffix="", **params):
         response = self.client.get(

@@ -39,18 +39,32 @@ An empty index, low relevance or invalid citation produces an abstention with em
 
 ## Google Drive setup
 
-1. In a Google Cloud project enable the Drive API. Use a service account with Viewer access to the dedicated test folder. Keep its credentials outside the project. The code uses Application Default Credentials with the drive.readonly scope.
-2. Create Nimbus_RAG_Test in Drive. Upload the **contents** of drive_upload with subfolders. Save Compliance_Policy.docx and Leave_Policy.docx as native Google Docs and remove the two originals from this folder. Use the folder ID from the Drive URL.
-3. Stop the local instance. In the activated environment configure a separate database for this source and run the optional smoke test against the initial folder.
+1. Use a project where you can enable the Drive API, IAM API and IAM Service Account Credentials API. For keyless local testing, install the Google Cloud CLI and use the following commands with your project ID. These commands create a dedicated account without any project-wide roles. If you already have a dedicated account, skip creation and set SA to its email.
+
+```sh
+export PROJECT_ID="your-project-id"
+gcloud auth login
+gcloud services enable drive.googleapis.com iam.googleapis.com iamcredentials.googleapis.com --project="$PROJECT_ID"
+gcloud iam service-accounts create nimbus-drive-reader --project="$PROJECT_ID"
+export SA="nimbus-drive-reader@$PROJECT_ID.iam.gserviceaccount.com"
+gcloud iam service-accounts add-iam-policy-binding "$SA" --project="$PROJECT_ID" \
+  --member="user:$(gcloud config get-value account)" --role=roles/iam.serviceAccountTokenCreator
+gcloud auth application-default login
+```
+
+2. Give that account Viewer access to the dedicated Nimbus_RAG_Test folder. Upload the **contents** of drive_upload with subfolders. Save Compliance_Policy.docx and Leave_Policy.docx as native Google Docs and remove the two originals from this folder. Copy the folder ID from its Drive URL.
+3. Stop the local instance. Activate the environment, configure the source and run the read-only integration suite. It uses a temporary database, checks the initial ingestion, verifies that a repeat sync reuses all files, and asks all 11 sample questions with source and evidence checks.
 
 ```sh
 unset LOCAL_DIR
-export GOOGLE_APPLICATION_CREDENTIALS="/absolute/path/outside/repo/service-account.json"
+export DRIVE_SERVICE_ACCOUNT="$SA"
 export DRIVE_FOLDER_ID="replace-with-folder-id"
 export INDEX_DB=data/drive.sqlite
 python -m tests.live_drive
 uvicorn api.main:app --host 127.0.0.1 --port 8000 --workers 1
 ```
+
+DRIVE_SERVICE_ACCOUNT enables [service account impersonation](https://docs.cloud.google.com/docs/authentication/use-service-account-impersonation). Google Auth uses your existing Application Default Credentials to request a 30-minute token scoped to Drive read-only. Keep the Token Creator grant limited to this service account. If your environment already supplies service account credentials directly, unset DRIVE_SERVICE_ACCOUNT and use those credentials through ADC. Keep all credential files outside the repository.
 
 4. Call the same two endpoints. For the change test, upload sync_changes/Refund_Policy.pdf as a new version of the existing refund PDF, rename IT_Security_SOP.txt to SOP-SEC-014.txt and trash the Leave_Policy Google Doc. Sync again. Expect 10 days, the new SOP name and abstention for intern leave. The connector itself makes only read requests.
 

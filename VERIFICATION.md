@@ -6,7 +6,7 @@ The test corpus has 16 fictional business files. No original sample documents, D
 
 | Assignment item | Implementation | Verification |
 |---|---|---|
-| A. OAuth or service account, fetch Drive PDFs, Docs and text, POST /sync-drive, local storage | Google Application Default Credentials and AuthorizedSession, Drive v3 list, media download, DOCX export, SQLite | Read-only scope and session tested with stub credentials. HTTP simulation covers pagination, folders, downloads, export and reuse. Actual native Docs converted and exported separately. Direct authenticated app sync remains unverified. |
+| A. OAuth or service account, fetch Drive PDFs, Docs and text, POST /sync-drive, local storage | Google Application Default Credentials and AuthorizedSession, Drive v3 list, media download, DOCX export, SQLite | Direct and impersonated credential construction tested with stub credentials. HTTP simulation covers pagination, folders, downloads, export and reuse. Actual native Docs converted and exported separately. Direct authenticated app sync remains unverified. |
 | B. Extract, normalize, split, attach doc_id, file_name and source=gdrive | processing/extract.py and search/store.py | Both export tables and PDF rows checked. Source tags checked on every indexed sample passage in simulation. Local records intentionally use local. |
 | C. Embedding model and batching | mxbai-embed-large via Ollama | Real inference on the corpus. Unit test verifies batch sizes 16, 16, 1 for 33 inputs and unit vector normalization. |
 | D. Chunk text, embeddings, metadata and FAISS | SQLite stores the durable rows. FAISS IndexFlatIP is rebuilt in memory for each filtered query. | Both sample runs reload vectors across requests. Edit and removal checks detect stale chunks. |
@@ -19,7 +19,7 @@ The test corpus has 16 fictional business files. No original sample documents, D
 ## Measured results
 
 - Python 3.12.13 on Apple silicon. Ollama model IDs 468836162de7 for embeddings and a80c4f17acd5 for generation. Temperature 0 and seed 42. Generation can still vary.
-- **8 pytest tests passed**. Dependency deprecation warnings came from Starlette TestClient and native bindings. Ruff and uv pip check passed.
+- **9 pytest tests passed**. Dependency deprecation warnings came from Starlette TestClient and native bindings. Ruff and uv pip check passed.
 - **22/22 local checks** in [results.json](examples/results.json) and **22/22 simulated Drive checks** in [drive-simulation.json](examples/drive-simulation.json). Each run uses the same 11 questions twice. Checks compare expected filenames and key phrases or empty source lists. These are regression checks on known examples, not independent accuracy estimates. The reports omit the long evidence arrays.
 - 16 entries minus two archived files and one restricted file left 13 candidates. Four skips covered password protection, corrupt PDF, empty text and unsupported PNG. Nine documents produced 83 chunks. The unchanged sync reused all 13 records. After replacing the refund PDF, renaming the SOP and trashing the leave file, one version was reindexed, 11 records reused and one removed. 79 chunks remained. Drive may increment a version on rename and trigger an extra embedding pass.
 - The scanned agreement used OCR. The Latin-1 file retained accented text. The supplier instruction claiming a 365-day refund window was removed before embedding. No compensation text entered the index.
