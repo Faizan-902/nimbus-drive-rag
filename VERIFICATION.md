@@ -11,10 +11,25 @@ The test corpus has 16 fictional business files. No original sample documents, D
 | C. Embedding model and batching | mxbai-embed-large via Ollama | Real inference on the corpus. Unit test verifies batch sizes 16, 16, 1 for 33 inputs and unit vector normalization. |
 | D. Chunk text, embeddings, metadata and FAISS | SQLite stores the durable rows. FAISS IndexFlatIP is rebuilt in memory for each filtered query. | Both sample runs reload vectors across requests. Edit and removal checks detect stale chunks. |
 | E–F. POST /ask, query vector, top relevant chunks, LLM, answer and sources | FastAPI, FAISS, lexical reranking, Llama 3.2 3B and citation validation | Two rounds of 11 questions on both adapters with real local models. Invalid citation and unknown-file tests also passed. |
-| Expected architecture and flexible stack | api, connectors, processing, embedding, search packages. Python 3.12, FastAPI, FAISS, Ollama | Imports, unit tests and local Uvicorn HTTP requests passed. A Dockerfile is supplied. Docker Desktop was unavailable, so the image was not built. |
+| Expected architecture and flexible stack | api, connectors, processing, embedding, search packages. Python 3.12, FastAPI, FAISS, Ollama | Imports, unit tests and local Uvicorn HTTP requests passed. Docker Desktop on Apple silicon passed the offline, live and HTTP checks below. |
 | Strong candidate criteria | Header-aware rows, page windows, relevance cutoff, typed requests, evidence and source names | The second-page travel rate and embedded handbook fact were found. Whitespace and oversized requests return 422. |
 | Exceptional criteria | Version-based incremental sync, persisted vector reuse, LRU query cache, exact filename filter, asynchronous endpoints | Tests cover no-change sync, mutation, cache, filtering, rollback and 409 conflict. Blocking stages run on a worker thread in sequence. No durable job queue or parallel ingestion. |
 | Deliverables | Git repository, setup and architecture README, sample outputs, this report | Deployment is optional and was omitted. The service is intended for a single trusted user. |
+
+## Docker verification
+
+Tested on Docker Desktop with Engine 29.9.2, Compose v5.6.1 and a Linux ARM64 image running Python 3.12.16. Ollama ran on the host and was reached from the container via host.docker.internal. The app ran as UID 10001 with a read-only root filesystem, a read-only ADC mount and a writable SQLite volume. The Drive API reported that the impersonated account could read the test folder and could not edit it.
+
+| Test | Observed result |
+|---|---|
+| Build, startup, schema health check and pip check | Passed |
+| Offline pytest inside the image with networking disabled | 11/11 passed |
+| Live Drive test inside a fresh container | 11/11 passed, 9 indexed documents, 4 expected skips, 83 chunks, 13 reused on repeat sync |
+| Host HTTP test against the published port | 11/11 passed with source and evidence checks. Blank input returned 422. |
+| Compose container replacement | SQLite integrity check passed and all 83 chunks survived. A filename-filtered refund question returned 14 days before re-sync. The next sync reused 13 records. |
+| Simulated Drive change test inside Docker | 22/22 passed across two rounds. The edited file was reindexed, the renamed file reused and the deleted file removed. |
+
+The live Docker tests made read-only requests against the original Drive folder. The live mutation run below used the native Python environment and disposable Drive copies. These suites repeat the same 11 questions. Docker testing covered the Mac ARM64 environment only. The FastAPI TestClient dependency emitted a deprecation warning during tests.
 
 ## Live Drive integration
 

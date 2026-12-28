@@ -2,6 +2,8 @@
 
 A single-user FastAPI service that answers questions over one Google Drive folder. It runs two local models through Ollama. The sample runner can use the original folder on disk or simulate Drive HTTP responses. No external model key is needed.
 
+[Run with Docker Compose](#docker-compose-with-live-google-drive) · [Verification report](VERIFICATION.md)
+
 ## Run on a Mac
 
 Use Python 3.12 and Ollama. Run commands from this repository. Start the Ollama desktop app or run `ollama serve` in another terminal. Pull missing models once.
@@ -108,15 +110,66 @@ python -m tests.sample "$HOME/Downloads/nimbus_sample_data" --mock-drive
 
 The first command needs no credentials or running models. The next two use Ollama and temporary copies of the samples. They overwrite their respective JSON reports in examples/. The mock run substitutes only the Drive transport and identity setup. It returns the supplied DOCX bytes on export requests. The separate live test uses real credentials and a temporary DB.
 
-## Optional container
+## Docker Compose with live Google Drive
 
-Build with `docker build -t nimbus-rag .`. For Docker Desktop with a reachable host Ollama endpoint, run
+The API, document parsers, OCR, FAISS and SQLite run in the container. Ollama runs on the host so it can use the Mac GPU. Start Docker Desktop and Ollama, pull the two models listed above, and complete the Google Drive setup through creation of your local Application Default Credentials (ADC). Stop any native server using port 8000 or set `NIMBUS_PORT` to another free port.
+
+Run these commands from the repository root. Substitute your folder ID and service account email. If you use an isolated gcloud configuration, point GOOGLE_APPLICATION_CREDENTIALS at its ADC file.
 
 ```sh
-docker run --rm -p 127.0.0.1:8000:8000 \
-  -e OLLAMA_HOST=http://host.docker.internal:11434 \
-  -e LOCAL_DIR=/fixtures -v "$LOCAL_DIR:/fixtures:ro" \
-  -v nimbus-index:/app/data nimbus-rag
+export DRIVE_FOLDER_ID="replace-with-folder-id"
+export DRIVE_SERVICE_ACCOUNT="nimbus-drive-reader@your-project-id.iam.gserviceaccount.com"
+export GOOGLE_APPLICATION_CREDENTIALS="${CLOUDSDK_CONFIG:-$HOME/.config/gcloud}/application_default_credentials.json"
+export COMPOSE_PROJECT_NAME=nimbus-live
+test -r "$GOOGLE_APPLICATION_CREDENTIALS" && docker compose up --build -d --wait
+docker compose ps
+curl -fsS -X POST "http://127.0.0.1:${NIMBUS_PORT:-8000}/sync-drive"
+curl -fsS "http://127.0.0.1:${NIMBUS_PORT:-8000}/ask" \
+  -H 'Content-Type: application/json' -d '{"query":"What is our refund policy?"}'
 ```
 
-For Drive, replace the fixture mount and LOCAL_DIR with a read-only credential mount, GOOGLE_APPLICATION_CREDENTIALS and DRIVE_FOLDER_ID. Use a separate volume. Docker networking must allow the container to reach the model server.
+Open [API docs](http://127.0.0.1:8000/docs) on the default port. Compose checks that FastAPI serves its schema. A successful sync and answer additionally verify Drive and Ollama. The server listens on host loopback only. Docker Desktop reaches Ollama at `http://host.docker.internal:11434`. Set NIMBUS_OLLAMA_URL to override that address. Use a trusted endpoint because it receives questions and document text.
+
+Compose mounts one credential file read-only at /run/secrets/google_adc. The non-root API process must be able to read it. Never add it to the image or repository. The source ADC may grant broader privileges than the impersonated Drive reader. Run only trusted code with that mount. If using direct service-account ADC, unset DRIVE_SERVICE_ACCOUNT. The app uses a read-only root filesystem with temporary space at /tmp and a named volume for /app/data. Protect the volume as sensitive data. Use a different COMPOSE_PROJECT_NAME for each user and corpus.
+
+### Container checks
+
+Run the offline tests without credentials. The dependency check uses the running service. The live test expects the original Nimbus corpus and uses a fresh temporary database to check Drive metadata, native Docs and source IDs inside a one-off container. Tests are mounted from the checkout.
+
+```sh
+docker run --rm --network none -v "$PWD/tests:/app/tests:ro" nimbus-drive-rag:local python -m pytest -q -p no:cacheprovider
+docker compose exec -T api python -m pip check
+docker compose run --rm -T -v "$PWD/tests:/app/tests:ro" api python -m tests.live_drive
+```
+
+For HTTP verification from the host, run `python -m tests.docker_http` in an environment with httpx. It needs no Google credentials on the client. The running service handles authentication. This exercises the published port and both endpoints, including an unchanged sync. To check persistence, run `docker compose up -d --force-recreate --wait api` and ask a question before syncing again.
+
+To exercise edits, renames and deletions with a simulated Drive transport and real local models, run this command with the sample folder on your Mac. The container makes changes only to temporary copies.
+
+```sh
+docker run --rm --read-only --tmpfs /tmp --tmpfs /app/examples \
+  -e HOME=/tmp -e OLLAMA_HOST=http://host.docker.internal:11434 \
+  -v "$PWD/tests:/app/tests:ro" -v "$HOME/Downloads/nimbus_sample_data:/fixtures:ro" \
+  nimbus-drive-rag:local python -m tests.sample /fixtures --mock-drive
+```
+
+Inspect logs or stop the service with
+
+```sh
+docker compose logs --tail=50 api
+docker compose down
+```
+
+Stopping with `down` retains the index. Starting again with the same project name reuses it. Adding `-v` deletes the project volumes, including the index. Avoid that flag unless you intend to reset it.
+
+### Local sample container
+
+For the local fixture adapter, build the same image and supply only the sample directory. Use a separate volume.
+
+```sh
+docker build -t nimbus-drive-rag:local .
+docker run --rm -p 127.0.0.1:8000:8000 \
+  -e OLLAMA_HOST=http://host.docker.internal:11434 \
+  -e LOCAL_DIR=/fixtures -v "$HOME/Downloads/nimbus_sample_data/drive_upload:/fixtures:ro" \
+  -v nimbus-local-index:/app/data nimbus-drive-rag:local
+```

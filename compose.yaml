@@ -1,0 +1,38 @@
+services:
+  api:
+    build: .
+    image: nimbus-drive-rag:local
+    ports:
+      - "127.0.0.1:${NIMBUS_PORT:-8000}:8000"
+    environment:
+      DRIVE_FOLDER_ID: ${DRIVE_FOLDER_ID:?Set DRIVE_FOLDER_ID}
+      DRIVE_SERVICE_ACCOUNT: ${DRIVE_SERVICE_ACCOUNT:-}
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/google_adc
+      OLLAMA_HOST: ${NIMBUS_OLLAMA_URL:-http://host.docker.internal:11434}
+      INDEX_DB: /app/data/drive.sqlite
+      HOME: /tmp
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+    secrets:
+      - google_adc
+    volumes:
+      - index:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/openapi.json', timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+secrets:
+  google_adc:
+    file: ${GOOGLE_APPLICATION_CREDENTIALS:?Set GOOGLE_APPLICATION_CREDENTIALS to an absolute file path}
+
+volumes:
+  index:
