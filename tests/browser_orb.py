@@ -33,6 +33,12 @@ def run():
             assert page.evaluate("draws") == n
 
         idle()
+        query = page.locator("#query")
+        query.fill("Reduced motion")
+        expect(orb).to_have_attribute("data-state", "typing")
+        idle()
+        query.fill("")
+        expect(orb).to_have_attribute("data-state", "idle")
         initial = orb.screenshot()
         orb.press("ArrowRight")
         assert initial != orb.screenshot()
@@ -61,11 +67,49 @@ def run():
         print("Mobile viewport draws per second", round(fps, 1))
         assert 0 < fps < 33
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
-        page.locator("#query").fill("What is our refund policy?")
-        page.locator("#query").press("Enter")
+        query.press_sequentially("Test", delay=55)
+        expect(orb).to_have_attribute("data-state", "typing")
+        page.wait_for_timeout(200)
+        assert orb.evaluate("el=>el.getBoundingClientRect().width>el.offsetWidth")
+        expect(orb).to_have_attribute("data-state", "idle")
+        # Hold a request longer than the typing timeout, then simulate a failure.
+        pending = []
+        page.route("**/ask", lambda route: pending.append(route), times=1)
+        query.fill("What is our refund policy?")
+        query.press("Enter")
+        expect(page.locator(".replyTitle #orb")).to_be_visible()
+        expect(orb).to_have_attribute("data-state", "generating")
+        page.wait_for_timeout(1000)
+        expect(orb).to_have_attribute("data-state", "generating")
+        page.wait_for_function(
+            "n => draws > n+2", arg=page.evaluate("draws"), timeout=3500
+        )
+        assert page.locator("#sync").evaluate("el=>el.scrollHeight<=el.clientHeight")
+        assert orb.evaluate("""el=>{
+            const gl=el.querySelector('canvas').getContext('webgl2');
+            const program=gl.getParameter(gl.CURRENT_PROGRAM);
+            return gl.getUniform(program,gl.getUniformLocation(program,'activity'))>=0.49;
+        }""")
+        orb.click()
+        idle()
+        assert orb.evaluate("el=>el.getAnimations({subtree:true}).length===0")
+        orb.click()
+        pending[0].fulfill(status=503, json={"detail": "Temporarily unavailable"})
         expect(orb).to_be_hidden()
         idle()
+        page.get_by_role("button", name="Try again").click()
         expect(page.locator(".answer")).to_contain_text("14 days", timeout=90000)
+        expect(orb).to_be_hidden()
+        idle()
+        page.set_viewport_size({"width": 320, "height": 650})
+        query.fill("What is the processing time?")
+        expect(page.locator("#composer #orb")).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        expect(orb).to_be_hidden()
+        query.press_sequentially(" ")
+        expect(page.locator("#composer #orb")).to_be_visible()
+        query.fill("")
+        expect(orb).to_be_hidden()
         page.locator("#new").click()
         page.wait_for_function(
             "n => draws > n+1", arg=page.evaluate("draws"), timeout=3500

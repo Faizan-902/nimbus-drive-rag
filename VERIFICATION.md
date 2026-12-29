@@ -52,6 +52,8 @@ The 52 HTTP checks use expected terms, source names and evidence metadata. Addit
 
 ## Interactive 3D checks
 
+The browser test covers the typing pulse, return to idle, continued animation during a held request, pause during generation, cleanup after a simulated 503, a successful retry with the refund policy, and a second question in a 320-pixel viewport. Rendering stops after the answer. The animation follows the HTTP request lifecycle. It does not require streaming model output.
+
 Chrome passed drag, keyboard, play/pause, reduced-motion startup and hidden-renderer checks. The orb recovered after simulated WebGL context loss. With WebGL disabled, the static logo appeared and the refund query still returned 14 days. With a 390 × 844 viewport, Chrome issued 30 draws per second over a 1.5-second sample. This is a desktop browser measurement, not a physical phone benchmark. Both themes were checked at ten widths.
 
 ## Workspace and PDF checks

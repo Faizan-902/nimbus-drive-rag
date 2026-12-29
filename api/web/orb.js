@@ -24,6 +24,7 @@
   out vec4 color;
   uniform vec2 rotation;
   uniform float night;
+  uniform float activity;
   mat2 spin(float a){
     float c=cos(a),s=sin(a);
     return mat2(c,s,-s,c);
@@ -34,7 +35,7 @@
     return p;
   }
   float fold(vec3 p){
-    p.xy=spin(.62*p.z+.28)*p.xy;
+    p.xy=spin(.62*p.z+.28+.46*activity*sin(3.*p.z))*p.xy;
     return p.y+.34*sin(3.6*p.x+1.9*p.z)+.12*sin(4.5*p.z-2.*p.y)+.13*p.x;
   }
   vec3 opal(float t){
@@ -84,6 +85,8 @@
     // Roll off specular highlights so the silhouette stays legible on white.
     vec3 peak=max(col-.80,0.);
     col=min(col,vec3(.80))+.20*(1.-exp(-5.*peak));
+    col=mix(col,col.brg,.14*activity);
+    col+=vec3(.025,.11,.14)*activity;
     col*=1.-night*.075;
     color=vec4(clamp(col,0.,1.)*alpha,alpha);
   }`;
@@ -97,6 +100,7 @@
   }
   let rotation,
     night,
+    activity,
     ready = false;
   function init() {
     try {
@@ -114,6 +118,7 @@
       gl.useProgram(program);
       rotation = gl.getUniformLocation(program, "rotation");
       night = gl.getUniformLocation(program, "night");
+      activity = gl.getUniformLocation(program, "activity");
       ready = true;
       orb.dataset.render = "webgl";
       orb.disabled = false;
@@ -131,6 +136,13 @@
   let yaw = 0.45,
     pitch = -0.15,
     drag = null;
+  // A key or paste adds a little angular momentum. Only timing is used.
+  let impulse = 0,
+    phase = 0;
+  document.getElementById("query").addEventListener("input", () => {
+    if (!paused && orb.dataset.state === "typing")
+      impulse = Math.min(1, impulse + 0.55);
+  });
   function render() {
     const pixels = Math.min(
       340,
@@ -144,6 +156,12 @@
     }
     gl.uniform2f(rotation, yaw, pitch);
     gl.uniform1f(
+      activity,
+      orb.dataset.state === "generating"
+        ? 0.74 + 0.24 * Math.sin(phase)
+        : impulse,
+    );
+    gl.uniform1f(
       night,
       document.documentElement.dataset.theme === "dark" ? 1 : 0,
     );
@@ -151,7 +169,13 @@
   }
   function tick(now) {
     if (now - last >= 1000 / 30 - 1) {
-      yaw += Math.min(60, now - last) * 0.00028;
+      const dt = Math.min(60, now - last) / 1000;
+      const generating = orb.dataset.state === "generating";
+      impulse =
+        orb.dataset.state === "typing" ? impulse * Math.exp(-dt * 5) : 0;
+      phase += dt * 3.7;
+      yaw +=
+        dt * (generating ? 1.85 + 0.4 * Math.sin(phase) : 0.28 + 2.5 * impulse);
       last = now;
       render();
     }
@@ -161,6 +185,8 @@
     cancelAnimationFrame(frame);
     frame = 0;
     if (!ready) return;
+    orb.classList.toggle("paused", paused);
+    if (paused) impulse = 0;
     const hint = (paused ? "Play" : "Pause") + " 3D rotation";
     orb.title = hint + " · Drag or use arrow keys to rotate";
     orb.setAttribute("aria-label", hint);

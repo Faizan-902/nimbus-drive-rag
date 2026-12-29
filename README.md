@@ -27,6 +27,8 @@ Open a source to see the filename, page or section, and original passage. Highli
 
 </details>
 
+Typing gives the orb a brief glow and speeds up the flow of color. During follow-up questions it appears beside the send button. While an answer is pending, the orb moves next to Nimbus with a rotating ring. The animation stops on completion or failure. It indicates a pending request without estimating progress. Typing effects run locally. Only submitting a question sends its text to the API.
+
 Drag the 3D orb or focus it and use the arrow keys to rotate it. Click, tap or press Space to pause and resume. It starts paused when your device requests reduced motion. The WebGL 2 renderer in [orb.js](api/web/orb.js) traces light through a glass sphere in the browser. It stops drawing while hidden and falls back to the static logo if WebGL is unavailable. No extra packages or remote assets are needed.
 
 Use the moon or sun in the top bar to switch between light and [dark mode](docs/dark.png). The browser remembers the theme across reloads. Open **Documents** to check skipped files, open API docs or access your Drive folder. Escape closes the drawer.

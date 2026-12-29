@@ -229,7 +229,7 @@ function help() {
       : [
           node(
             "p",
-            "Drag the 3D orb or use the arrow keys to rotate it. Click or press Space to pause or resume.",
+            "The orb responds to typing and spins while Nimbus works. Drag it or use the arrow keys to rotate it. Click or press Space to pause or resume.",
           ),
         ]),
     node("strong", "1. Update your library"),
@@ -446,6 +446,7 @@ $("sync").onclick = async () => {
   }
 };
 $("new").onclick = () => {
+  restOrb();
   $("thread").replaceChildren();
   $("thread").hidden = true;
   $("hint").hidden = true;
@@ -464,7 +465,30 @@ function size() {
   q.style.height = q.scrollHeight + "px";
   $("length").textContent = q.value.length > 420 ? q.value.length + "/500" : "";
 }
-$("query").oninput = size;
+// Reuse one canvas and WebGL context across the home screen, draft and answer.
+const orb = $("orb");
+let typingTimer;
+function restOrb() {
+  clearTimeout(typingTimer);
+  orb.inert = false;
+  orb.dataset.state = "idle";
+  if (orb.parentElement !== $("welcome")) $("welcome").prepend(orb);
+}
+function typingOrb() {
+  if (busy) return;
+  if (!$("query").value.trim()) return restOrb();
+  if ($("welcome").hidden && !orb.closest("#composer")) {
+    orb.inert = true;
+    $("send").before(orb);
+  }
+  orb.dataset.state = "typing";
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(restOrb, 850);
+}
+$("query").oninput = () => {
+  size();
+  typingOrb();
+};
 $("query").onkeydown = (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
@@ -493,6 +517,7 @@ function editQuestion(query, scope) {
   choose(file || null);
   $("query").value = query;
   size();
+  typingOrb();
   $("query").select();
   $("composer").scrollIntoView({ block: "nearest" });
 }
@@ -594,8 +619,11 @@ $("composer").onsubmit = async (event) => {
     logo = node("img");
   logo.src = "/assets/logo.svg";
   logo.alt = "";
-  head.prepend(logo);
-  const reply = node("p", "Searching your documents…", "answer");
+  clearTimeout(typingTimer);
+  orb.inert = false;
+  orb.dataset.state = "generating";
+  head.prepend(orb);
+  const reply = node("p", "Working on your answer…", "answer");
   reply.setAttribute("role", "status");
   reply.classList.add("loading");
   if (scope) turn.append(node("small", scope.path));
@@ -667,6 +695,8 @@ $("composer").onsubmit = async (event) => {
     };
     turn.append(retry);
   } finally {
+    restOrb();
+    head.prepend(logo);
     reply.classList.remove("loading");
     busy = false;
     controls();
