@@ -2,7 +2,7 @@
 
 A single-user FastAPI service that answers questions over one Google Drive folder. It runs two local models through Ollama. The sample runner can use the original folder on disk or simulate Drive HTTP responses. No external model key is needed.
 
-[Run with Docker Compose](#docker-compose-with-live-google-drive) · [Verification report](VERIFICATION.md)
+**[▶ Watch the Nimbus demo](https://drive.google.com/file/d/1JG6neA1268-LMX31Yy9xnoqM6lBHnxRc/view?usp=drive_link)** · [Run with Docker Compose](#docker-compose-with-live-google-drive) · [Verification report](VERIFICATION.md)
 
 ![Nimbus workspace with the sample document library and suggested questions](docs/workspace.png)
 
