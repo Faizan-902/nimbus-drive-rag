@@ -7,6 +7,7 @@
     <link rel="icon" href="/assets/logo.svg" />
     <link rel="stylesheet" href="/assets/app.css" />
     <script defer src="/assets/app.js"></script>
+    <script defer src="/assets/orb.js"></script>
   </head>
   <body>
     <div id="shade" hidden></div>
@@ -98,7 +99,17 @@
       <div id="notice" role="status" hidden></div>
       <div id="workspace">
         <section id="welcome">
-          <img src="/assets/logo.svg" class="orb" alt="" />
+          <button
+            type="button"
+            id="orb"
+            class="orb"
+            aria-label="Nimbus"
+            disabled
+          >
+            <img src="/assets/logo.svg" alt="" /><canvas
+              aria-hidden="true"
+            ></canvas>
+          </button>
           <h1>Ask your documents</h1>
           <p id="intro">Get answers with sources from your Google Drive.</p>
         </section>

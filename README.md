@@ -27,6 +27,8 @@ Open a source to see the filename, page or section, and original passage. Highli
 
 </details>
 
+Drag the 3D orb or focus it and use the arrow keys to rotate it. Click, tap or press Space to pause and resume. It starts paused when your device requests reduced motion. The WebGL 2 renderer in [orb.js](api/web/orb.js) traces light through a glass sphere in the browser. It stops drawing while hidden and falls back to the static logo if WebGL is unavailable. No extra packages or remote assets are needed.
+
 Use the moon or sun in the top bar to switch between light and [dark mode](docs/dark.png). The browser remembers the theme across reloads. Open **Documents** to check skipped files, open API docs or access your Drive folder. Escape closes the drawer.
 
 The interface uses plain HTML, CSS and JavaScript served by FastAPI. No frontend build is required. `GET /library` reads the last committed SQLite snapshot. Only syncing contacts Drive for updates. The question box calls `POST /ask` with a query and, when selected, a document ID. The suggested questions use known sample filenames and can disappear with a different collection.
@@ -175,6 +177,7 @@ To test the interface, use Chrome and a running instance on port 8000 with the o
 
 ```sh
 uv run --with playwright python tests/browser_smoke.py
+uv run --with playwright python tests/browser_orb.py
 ```
 
 ### Extended checks

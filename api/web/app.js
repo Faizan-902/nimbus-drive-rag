@@ -224,6 +224,14 @@ dialog.onclick = (e) => {
 function help() {
   show(
     "How to use Nimbus",
+    ...($("orb").disabled
+      ? []
+      : [
+          node(
+            "p",
+            "Drag the 3D orb or use the arrow keys to rotate it. Click or press Space to pause or resume.",
+          ),
+        ]),
     node("strong", "1. Update your library"),
     node(
       "p",

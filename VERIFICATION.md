@@ -50,6 +50,10 @@ The first probes exposed compact tier notation, incomplete rate questions, plura
 
 The 52 HTTP checks use expected terms, source names and evidence metadata. Additional checks compare numeric terms with the cited passages. These checks do not evaluate every clause in a generated answer. A number can appear in the source in a different context.
 
+## Interactive 3D checks
+
+Chrome passed drag, keyboard, play/pause, reduced-motion startup and hidden-renderer checks. The orb recovered after simulated WebGL context loss. With WebGL disabled, the static logo appeared and the refund query still returned 14 days. With a 390 × 844 viewport, Chrome issued 30 draws per second over a 1.5-second sample. This is a desktop browser measurement, not a physical phone benchmark. Both themes were checked at ten widths.
+
 ## Workspace and PDF checks
 
 The redesigned workspace was rendered in both light and dark themes at 320, 365, 375, 390, 610, 790, 820, 1024, 1050 and 1360 pixels wide. No horizontal overflow was detected. The theme survived a reload, opening Documents focused search and Escape closed the drawer. The browser test covers editing a question, the new-question keyboard shortcut, restoring a recent question with the original document scope and clearing the list. The refund passage highlighted 14 days and 7 working days. The composer moves below expanded sources so the passage and Drive link remain accessible.

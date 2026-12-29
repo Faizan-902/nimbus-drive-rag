@@ -308,7 +308,7 @@ def test_drive_incremental_downloads(folder):
 def test_workspace(folder, monkeypatch):
     client = TestClient(main.app)
     assert "Ask your documents" in client.get("/").text
-    for name in ["app.js", "app.css", "logo.svg"]:
+    for name in ["app.js", "app.css", "logo.svg", "orb.js"]:
         assert client.get("/assets/" + name).status_code == 200
     assert client.get("/library").json()["synced_at"] is None
     for name in ["one", "two"]:
