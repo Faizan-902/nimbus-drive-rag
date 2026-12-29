@@ -1,6 +1,10 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const paths = {
+  chip: "M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3m7 4h-3m3 6h-3M9 19v3m6-3v3M2 9h3m-3 6h3",
+  moon: "M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10Z",
+  sun: "M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1 1m14 14 1 1M4 20l1-1M19 5l1-1",
+
   history: "M3 10a9 9 0 1 1 1.5 7M3 4v6h6m3-3v6l4 2",
   down: "m6 9 6 6 6-6",
   edit: "M4 20l4-1L21 6l-3-3L5 16ZM15 6l3 3",
@@ -160,28 +164,38 @@ async function request(url, data) {
     );
   return result;
 }
-function drawer(open) {
-  document.body.classList.toggle("open", open && mobile.matches);
-  $("shade").hidden = !open || !mobile.matches;
-  $("menu").setAttribute(
-    "aria-expanded",
-    mobile.matches ? open : !document.body.classList.contains("closed"),
-  );
-  $("sidebar").inert = mobile.matches
-    ? !open
-    : document.body.classList.contains("closed");
-  document.querySelector("main").inert = mobile.matches && open;
-  if (open && mobile.matches) $("closeMenu").focus();
+function setTheme(dark) {
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  const button = $("theme");
+  button.replaceChildren(icon(dark ? "sun" : "moon"));
+  button.title = dark ? "Switch to light mode" : "Switch to dark mode";
+  button.setAttribute("aria-label", button.title);
 }
-$("menu").onclick = () => {
-  if (!mobile.matches) document.body.classList.toggle("closed");
-  drawer(true);
+let dark = false;
+try {
+  dark = localStorage.getItem("nimbus-theme") === "dark";
+} catch {}
+setTheme(dark);
+$("theme").onclick = () => {
+  dark = !dark;
+  setTheme(dark);
+  try {
+    localStorage.setItem("nimbus-theme", dark ? "dark" : "light");
+  } catch {}
 };
+function drawer(open) {
+  document.body.classList.toggle("open", open);
+  $("shade").hidden = !open;
+  $("menu").setAttribute("aria-expanded", open);
+  $("sidebar").inert = !open;
+  document.querySelector("main").inert = open;
+  if (open) $("filter").focus();
+}
+$("menu").onclick = () => drawer(true);
 $("closeMenu").onclick = $("shade").onclick = () => {
   drawer(false);
   $("menu").focus();
 };
-mobile.onchange = () => drawer(false);
 document.addEventListener("keydown", (e) => {
   if (
     e.key === "Escape" &&
@@ -220,12 +234,12 @@ function help() {
     node("strong", "2. Ask a question"),
     node(
       "p",
-      "Choose a document to focus on one file, or search all documents. Enter sends your question. Shift + Enter adds a line.",
+      "Use Documents to focus on one file, or search all documents. Enter sends your question. Shift + Enter adds a line.",
     ),
     node("strong", "3. Check the source"),
     node(
       "p",
-      "Expand a citation to read the passage behind the answer. Each question stands alone. New question clears the answers. Recent questions keeps the last 15 prompts in this tab until you clear them or reload.",
+      "Expand a citation to read the passage behind the answer. Each question stands alone. New question clears the answers. History keeps the last 15 prompts in this tab until you clear them or reload.",
     ),
   );
 }
@@ -319,14 +333,12 @@ function suggest() {
     .concat(pool.slice(0, round % pool.length))
     .slice(0, 4);
   $("cards").replaceChildren(
-    ...cards.map(([key, symbol, color, text]) => {
+    ...cards.map(([, symbol, color, text]) => {
       const b = node("button", undefined, "card"),
         tile = node("span", undefined, "tile " + color);
       tile.append(icon(symbol));
-      const source = node("small", pretty(key), "topic");
-      source.setAttribute("aria-hidden", "true");
       b.setAttribute("aria-label", text);
-      b.append(tile, node("span", text), source, icon("arrow"));
+      b.append(tile, icon("arrow"), node("span", text, "prompt"));
       b.onclick = () => {
         if (!busy) {
           $("query").value = text;
@@ -349,7 +361,7 @@ function controls() {
   $("scope").disabled = busy || syncing;
   $("files").inert = busy || syncing;
   $("new").disabled = busy;
-  $("quickNew").disabled = busy;
+
   $("query").disabled = busy;
   $("examples").inert = busy || syncing;
 }
@@ -378,10 +390,10 @@ async function refresh() {
     skipped + " skipped " + (skipped === 1 ? "file" : "files"),
   );
   $("intro").textContent = docs.length
-    ? "Answers with sources from " +
+    ? "Get answers with sources from " +
       docs.length +
-      (drive ? " Drive" : " local") +
-      (docs.length === 1 ? " document." : " documents.")
+      (drive ? " Google Drive" : " local") +
+      (docs.length === 1 ? " file." : " files.")
     : "Sync your folder to start asking questions.";
   $("sync").replaceChildren(
     icon("refresh"),
@@ -437,7 +449,7 @@ $("new").onclick = () => {
   choose(null);
   window.scrollTo(0, 0);
 };
-$("quickNew").onclick = () => $("new").click();
+
 function size() {
   const q = $("query");
   q.style.height = "auto";

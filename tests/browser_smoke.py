@@ -13,6 +13,14 @@ with sync_playwright() as p:
     def visible(text):
         page.get_by_text(text, exact=False).last.wait_for(timeout=90000)
 
+    click("Switch to dark mode")
+    page.reload(wait_until="networkidle")
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    click("Switch to light mode")
+    click("Toggle documents")
+    expect(page.locator("#filter")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(page.locator("#sidebar")).to_be_hidden()
     click("Sync Drive")
     visible("No documents changed")
     click("Details")
@@ -42,6 +50,7 @@ with sync_playwright() as p:
         .startswith("https://drive.google.com/open?id=")
     )
     click("New question")
+    click("Toggle documents")
     page.locator("#filter").fill("leave")
     assert page.locator("#files button").count() == 1
     page.locator("#files button").click()
@@ -83,12 +92,10 @@ with sync_playwright() as p:
         + page.locator("details[open]").bounding_box()["height"]
         <= page.locator("#composer").bounding_box()["y"]
     )
-    click("Start new question")
-    click("Toggle documents")
+    click("New question")
     click("Recent questions")
     page.locator("dialog .pick").filter(has_text="intern").click()
     expect(page.locator("#scopeLabel")).to_have_text("Leave Policy")
-    click("Toggle documents")
     click("Recent questions")
     click("Clear recent questions")
     click("Recent questions")

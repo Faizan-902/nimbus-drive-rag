@@ -12,11 +12,11 @@ After starting Nimbus with [Docker](#docker-compose-with-live-google-drive) or [
 
 1. Click **Sync Drive**. In local mode the button says **Sync files**. Open the library details to see the last successful sync, passage count and skipped files.
 2. Try **What is our refund policy?** with the sample library. Expand the citation to read the passage. Drive sources link to the original file.
-3. To test a new PDF, click **Open Drive folder**, upload the PDF there and wait for the upload to finish. Click **Sync Drive** again. Search for its filename in the sidebar and select it. On a phone, open the document menu first.
+3. To test a new PDF, open **Documents** and click **Open Drive folder**, upload the PDF there and wait for the upload to finish. Click **Sync Drive** again. Reopen **Documents** (the stacked layers icon on a phone), search for its filename and select it.
 4. Ask about a fact specific to that PDF. Check its filename, page and passage in the answer. If it is missing, check the skipped files and confirm the service account can read it. Changes become searchable after a successful sync.
 5. Choose **All documents** to clear the filter. **New question** clears the on-screen answers. Each question is independent, so include the subject each time.
 
-Select the pencil to edit a question or use **Recent questions** to restore one with its original document filter. The last 15 successful requests stay in this tab’s memory. Clear them from that menu or reload the page. Press **⌘ K** on Mac or **Ctrl K** on Windows/Linux to start a new question.
+Select the pencil to edit a question or use **History** to restore one with its original document filter. The last 15 successful requests stay in this tab’s memory. Clear them from that menu or reload the page. Press **⌘ K** on Mac or **Ctrl K** on Windows/Linux to start a new question.
 
 Open a source to see the filename, page or section, and original passage. Highlighting shows where quantities in the answer also appear in the source. Check the surrounding words, especially deadlines and exceptions.
 
@@ -26,6 +26,8 @@ Open a source to see the filename, page or section, and original passage. Highli
 ![Refund answer with the 14-day window and 7 working day processing time highlighted in the source](docs/answer.png)
 
 </details>
+
+Use the moon or sun in the top bar to switch between light and [dark mode](docs/dark.png). The browser remembers the theme across reloads. Open **Documents** to check skipped files, open API docs or access your Drive folder. Escape closes the drawer.
 
 The interface uses plain HTML, CSS and JavaScript served by FastAPI. No frontend build is required. `GET /library` reads the last committed SQLite snapshot. Only syncing contacts Drive for updates. The question box calls `POST /ask` with a query and, when selected, a document ID. The suggested questions use known sample filenames and can disappear with a different collection.
 

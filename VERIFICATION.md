@@ -52,7 +52,7 @@ The 52 HTTP checks use expected terms, source names and evidence metadata. Addit
 
 ## Workspace and PDF checks
 
-The workspace was rendered at 320, 375, 390, 768, 861, 1024 and 1360 pixels wide. The browser test covers editing a question, the new-question keyboard shortcut, restoring a recent question with the original document scope and clearing the list. The refund passage highlighted 14 days and 7 working days. The composer moves below expanded sources so the passage and Drive link remain accessible.
+The redesigned workspace was rendered in both light and dark themes at 320, 365, 375, 390, 610, 790, 820, 1024, 1050 and 1360 pixels wide. No horizontal overflow was detected. The theme survived a reload, opening Documents focused search and Escape closed the drawer. The browser test covers editing a question, the new-question keyboard shortcut, restoring a recent question with the original document scope and clearing the list. The refund passage highlighted 14 days and 7 working days. The composer moves below expanded sources so the passage and Drive link remain accessible.
 
 
 - Chrome via Playwright on desktop and a 375-pixel mobile viewport passed the sync, library details, suggestion, refund citation, single-document leave query, unsupported question, skipped-file list and help flows. A simulated 503 showed a retry action and the retried question returned a real answer. No uncaught browser errors were observed.
