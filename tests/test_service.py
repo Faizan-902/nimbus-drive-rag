@@ -308,7 +308,7 @@ def test_drive_incremental_downloads(folder):
 def test_workspace(folder, monkeypatch):
     client = TestClient(main.app)
     assert "Ask your documents" in client.get("/").text
-    for name in ["app.js", "app.css", "logo.svg", "flight.svg"]:
+    for name in ["app.js", "app.css", "logo.svg", "horizon.svg"]:
         assert client.get("/assets/" + name).status_code == 200
     assert client.get("/library").json()["synced_at"] is None
     for name in ["one", "two"]:
@@ -423,4 +423,42 @@ def test_exact_rows_and_missing_keys(folder, monkeypatch):
         assert answer.ask("Hotel for G99 Tier 2?", f) == answer.UNKNOWN
     assert (
         answer.ask("What is the late payment penalty?", "vendor.txt") == answer.UNKNOWN
+    )
+
+
+def test_quote_fallback_and_numeric_evidence(folder, monkeypatch):
+    (folder / "records.txt").write_text(
+        "Customer invoices are retained for 8 years. CCTV footage is retained for 30 days."
+    )
+    store.sync(Local(folder))
+    monkeypatch.setattr(answer, "post", lambda *a, **kw: {"message": {"content": "{"}})
+    result = answer.ask("How long is CCTV footage retained?")
+    assert result["answer"] == "CCTV footage is retained for 30 days."
+    assert result["answer"] in result["evidence"][0]["chunk_text"]
+    assert (
+        answer.ask("How many years do we keep customer invoices?")["answer"]
+        == "Customer invoices are retained for 8 years."
+    )
+    with pytest.raises(answer.InvalidAnswer):
+        answer.ask("When is CCTV footage deleted in Paris?")
+    monkeypatch.setattr(
+        answer,
+        "post",
+        lambda *a, **kw: {
+            "message": {"content": '{"answer":"90 days","citations":[1]}'}
+        },
+    )
+    assert answer.ask("How long is CCTV footage retained?") == result
+    assert answer.ask("How long do we keep employee records?") == answer.UNKNOWN
+    assert answer.quantities("1. INR 2,000 for 1.5 years") == {"2000", "1.5"}
+
+
+def test_no_ambiguous_quotes():
+    hit = {
+        "chunk_text": "Invoices are retained for 3 years. Customer invoices are retained for 8 years."
+    }
+    assert answer.direct_quote("How long are invoices retained?", [hit]) is None
+    assert (
+        answer.direct_quote("How long are customer invoices retained?", [hit, hit])
+        is None
     )

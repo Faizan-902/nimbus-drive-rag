@@ -19,7 +19,14 @@
           data-icon="close"
         ></button>
       </div>
-      <button class="primary" id="new" data-icon="plus">New question</button>
+      <button
+        class="primary"
+        id="new"
+        data-icon="plus"
+        aria-label="New question"
+      >
+        New question<kbd id="shortcut">⌘ K</kbd>
+      </button>
       <div class="section">
         <strong>Documents <span id="count"></span></strong
         ><button
@@ -38,6 +45,7 @@
           id="filter"
       /></label>
       <div id="files"></div>
+      <button id="recent" data-icon="history">Recent questions</button>
       <button id="skips" hidden data-icon="info"></button>
       <footer>
         <a id="folder" target="_blank" rel="noopener noreferrer" hidden
@@ -74,11 +82,16 @@
           data-icon="help"
           aria-label="How to use Nimbus"
         ></button>
+        <button
+          id="quickNew"
+          class="icon"
+          aria-label="Start new question"
+          data-icon="plus"
+        ></button>
       </header>
       <div id="notice" role="status" hidden></div>
       <div id="workspace">
         <section id="welcome">
-          <img src="/assets/flight.svg" alt="" />
           <h1>Ask your documents</h1>
           <p id="intro">Get answers with sources from your Google Drive.</p>
         </section>
@@ -93,7 +106,7 @@
             maxlength="500"
             rows="2"
             aria-label="Your question"
-            placeholder="Ask anything about your documents…"
+            placeholder="What would you like to know?"
             required
           ></textarea>
           <div class="tools">

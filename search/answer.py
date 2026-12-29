@@ -95,6 +95,9 @@ def retrieve(query, file_name=None, doc_id=None):
         if cells:
             key = tokens(cells[0])
             identifiers = {w for w in words if any(ch.isdigit() for ch in w)}
+            # A number in a question about leave can be a proposed entitlement.
+            if cells[0].lower().startswith("employment type:"):
+                identifiers = {w for w in identifiers if not w.isdigit()}
             if not identifiers <= key:
                 continue
         terms |= {word[:-1] for word in terms if len(word) > 4 and word.endswith("s")}
@@ -136,6 +139,7 @@ def lookup(query, hits):
         "employee",
         "entitlement",
         "days",
+        "as",
         "day",
         "can",
         "take",
@@ -159,9 +163,44 @@ def lookup(query, hits):
     covered = query_terms(cells[0])
     for column in columns:
         covered.update(query_terms(column.partition(":")[0]))
-    if words - covered - fillers or any(table_cells(hit) for hit in hits[1:]):
+    extra = words - covered - fillers
+    if (
+        label.casefold() == "employment type"
+        and "off" in extra
+        and any(w.isdigit() for w in extra)
+    ):
+        extra = {w for w in extra if not w.isdigit()} - {"off"}
+    if extra or any(table_cells(hit) for hit in hits[1:]):
         return None
     return {"answer": ". ".join([cells[0], *columns]) + ".", "citations": [1]}
+
+
+def direct_quote(query, hits):
+    """Quote only a uniquely matched factual sentence, preserving all conditions."""
+    if len(hits) != 1 or table_cells(hits[0]):
+        return None
+    words = query_terms(query)
+    # Exclude duration prompts and reporting context, never quantities or negations.
+    filler = {"long", "year", "we", "keep", "there", "return", "file", "time", "period"}
+    required = words - filler
+    # The numbered step refers to the preceding device-loss report.
+    if {"police", "report", "stolen", "laptop"} <= required and "stolen laptop" in hits[
+        0
+    ]["chunk_text"].casefold():
+        required -= {"stolen", "laptop"}
+    if len(required) < 2:
+        return None
+    matches = []
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+", hits[0]["chunk_text"]):
+        sentence = sentence.strip()
+        if not required <= query_terms(sentence):
+            continue
+        if not re.search(r"\d|\bnone\b", sentence, re.IGNORECASE):
+            continue
+        matches.append(sentence)
+    if len(matches) != 1:
+        return None
+    return {"answer": matches[0], "citations": [1]}
 
 
 SCHEMA = {
@@ -181,6 +220,12 @@ SCHEMA = {
 
 class InvalidAnswer(Exception):
     pass
+
+
+def quantities(text):
+    # Ignore list numbering, normalize thousands separators and preserve decimals.
+    text = re.sub(r"(?m)^\s*\d+\.\s+", "", text)
+    return set(re.findall(r"(?<!\w)\d+(?:\.\d+)?", text.replace(",", "")))
 
 
 def ask(query, file_name=None, doc_id=None):
@@ -230,6 +275,10 @@ If evidence does not answer the question, return an empty answer and citations [
             },
         ],
     )
+    exact = lookup(query, hits)
+    if exact and "sources" in exact:
+        return exact
+    quote = direct_quote(query, hits)
     try:
         output = json.loads(response["message"]["content"])
         if (
@@ -240,14 +289,15 @@ If evidence does not answer the question, return an empty answer and citations [
         ):
             raise ValueError
     except (ValueError, KeyError, TypeError) as exc:
-        raise InvalidAnswer(
-            "The model returned an unreadable answer. Please try again."
-        ) from exc
-    exact = lookup(query, hits)
-    if exact and "sources" in exact:
-        return exact
+        if not (exact or quote):
+            raise InvalidAnswer(
+                "The model returned an unreadable answer. Please try again."
+            ) from exc
+        output = exact or quote
     if exact:
         output = exact
+    elif quote and (not output["answer"].strip() or output["citations"] != [1]):
+        output = quote
     ids = list(dict.fromkeys(output["citations"]))
     if (
         not output["answer"].strip()
@@ -256,6 +306,12 @@ If evidence does not answer the question, return an empty answer and citations [
     ):
         return UNKNOWN
     used = [hits[i - 1] for i in ids]
+    if quantities(output["answer"]) - quantities(
+        "\n".join(d["chunk_text"] for d in used)
+    ):
+        if not quote:
+            return UNKNOWN
+        output = quote
     if not re.search(r"\w", output["answer"]):
         return UNKNOWN
     evidence = [

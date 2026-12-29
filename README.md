@@ -16,7 +16,18 @@ After starting Nimbus with [Docker](#docker-compose-with-live-google-drive) or [
 4. Ask about a fact specific to that PDF. Check its filename, page and passage in the answer. If it is missing, check the skipped files and confirm the service account can read it. Changes become searchable after a successful sync.
 5. Choose **All documents** to clear the filter. **New question** clears the on-screen answers. Each question is independent, so include the subject each time.
 
-The interface uses plain HTML, CSS and JavaScript served by FastAPI. No frontend build is required. `GET /library` reads the last committed SQLite snapshot. Only syncing contacts Drive for updates. The question box calls `POST /ask` with a query and, when selected, a document ID. The example cards use known sample filenames and can disappear with a different collection.
+Select the pencil to edit a question or use **Recent questions** to restore one with its original document filter. The last 15 successful requests stay in this tab’s memory. Clear them from that menu or reload the page. Press **⌘ K** on Mac or **Ctrl K** on Windows/Linux to start a new question.
+
+Open a source to see the filename, page or section, and original passage. Highlighting shows where quantities in the answer also appear in the source. Check the surrounding words, especially deadlines and exceptions.
+
+<details>
+<summary>See a refund answer with its source expanded</summary>
+
+![Refund answer with the 14-day window and 7 working day processing time highlighted in the source](docs/answer.png)
+
+</details>
+
+The interface uses plain HTML, CSS and JavaScript served by FastAPI. No frontend build is required. `GET /library` reads the last committed SQLite snapshot. Only syncing contacts Drive for updates. The question box calls `POST /ask` with a query and, when selected, a document ID. The suggested questions use known sample filenames and can disappear with a different collection.
 
 ## Run on a Mac
 
@@ -51,7 +62,7 @@ The optional `file_name` filter matches exactly. For duplicate filenames, pass a
 {"answer":"Grade and city tier: G7, Tier 2. Hotel (INR): 6400.","sources":["Travel_Expense_Policy.pdf"]}
 ```
 
-An empty index, low relevance or invalid citation produces an abstention with empty arrays. A blank or oversized question returns 422. A second concurrent sync returns 409. Unreadable model answers return 502, model timeouts return 504 and other upstream or indexing failures return 503. Sync waits for the commit and reports newly indexed files, new skips, reused versions (including prior skips), removed IDs and total searchable chunks.
+An empty index or low relevance produces an abstention with empty arrays. If the model fails to give a supported answer, the app can use a uniquely matched factual sentence or table lookup. Otherwise it abstains on invalid citations. A blank or oversized question returns 422. A second concurrent sync returns 409. Unreadable model answers without a matching fallback return 502, model timeouts return 504 and other upstream or indexing failures return 503. Sync waits for the commit and reports newly indexed files, new skips, reused versions (including prior skips), removed IDs and total searchable chunks.
 
 ## Google Drive setup
 
@@ -112,7 +123,7 @@ POST /ask
 - The Drive adapter follows page tokens, walks subfolders and exports Google Docs as DOCX to keep tables. The sample adapter uses filesystem IDs and content hashes. Archive and Restricted are excluded at traversal by folder name. This policy assumes a shared audience and a trusted folder layout.
 - Normalize Unicode and whitespace, strip known repeated headers and overt injected instructions, and decode UTF-8 with Latin-1 fallback. Apply RapidOCR to image-only PDF pages. Text windows stay within a page or logical block, prefer line or sentence endings, and overlap by up to about 100 characters. Table rows repeat their headers. If Ollama rejects an input for exceeding its token window, the embedder isolates the long input, recursively embeds both halves and normalizes their mean. The complete passage stays available for citations.
 - SQLite persists extracted documents as chunks, vectors, IDs, paths and versions. For binary files the connector compares SHA-256 checksums when available. Native Google Docs and files without a checksum use Drive versions. An unchanged content identifier avoids downloading, parsing and embedding. Missing IDs are removed after a complete listing. Replacement cascades to old chunks. Model calls happen before publication. Async routes run blocking work in a thread pool. One process owns the sync lock.
-- FAISS IndexFlatIP uses inner products of unit vectors, equal to cosine similarity. A lexical bonus rewards term overlap and a further bonus favors fully specified table keys. For straightforward table lookups the server copies requested cells from an unambiguous matching row. It asks for a missing grade or tier when needed. A penalty for one late event cannot establish the penalty for a different event. The query embedding cache holds 256 entries. Answers are regenerated so edits appear immediately after sync. See [verification](VERIFICATION.md) for evidence and limitations.
+- FAISS IndexFlatIP uses inner products of unit vectors, equal to cosine similarity. A lexical bonus rewards term overlap and a further bonus favors fully specified table keys. For straightforward table lookups the server copies requested cells from an unambiguous matching row. It asks for a missing grade or tier when needed. A penalty for one late event cannot establish the penalty for a different event. If a generated quantity is missing from the cited text, the app falls back to a matching quote or abstains. This check cannot establish whether a number has the correct meaning. The query embedding cache holds 256 entries. Answers are regenerated so edits appear immediately after sync. See [verification](VERIFICATION.md) for evidence and limitations.
 
 ## Tests
 
@@ -174,7 +185,7 @@ python -m tests.concurrent_http
 docker compose exec -T api python - < tests/table_sweep.py
 ```
 
-The extended suite asks 24 questions with three workers. The concurrency suite checks 304 requests, including invalid input and overlapping syncs. The table sweep checks 117 cell lookups against the stored rows using real query embeddings. It skips answer generation. See [test results and limitations](VERIFICATION.md#extended-testing).
+The extended suite asks 41 questions with three workers. The concurrency suite checks 304 requests, including invalid input and overlapping syncs. The table sweep checks 117 cell lookups against the stored rows using real query embeddings. It skips answer generation. See [test results and limitations](VERIFICATION.md#extended-testing).
 
 ### Simulated Drive changes
 

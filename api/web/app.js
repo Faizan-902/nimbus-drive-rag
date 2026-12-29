@@ -1,6 +1,10 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const paths = {
+  history: "M3 10a9 9 0 1 1 1.5 7M3 4v6h6m3-3v6l4 2",
+  down: "m6 9 6 6 6-6",
+  edit: "M4 20l4-1L21 6l-3-3L5 16ZM15 6l3 3",
+
   panel: "M4 3h16q2 0 2 2v14q0 2-2 2H4q-2 0-2-2V5q0-2 2-2M9 3v18",
   close: "M6 6l12 12m0-12L6 18",
   plus: "M5 12h14M12 5v14",
@@ -221,7 +225,7 @@ function help() {
     node("strong", "3. Check the source"),
     node(
       "p",
-      "Expand a citation to read the passage behind the answer. Each question stands alone. This session’s answers clear when you reload or start a new question.",
+      "Expand a citation to read the passage behind the answer. Each question stands alone. New question clears the answers. Recent questions keeps the last 15 prompts in this tab until you clear them or reload.",
     ),
   );
 }
@@ -315,11 +319,14 @@ function suggest() {
     .concat(pool.slice(0, round % pool.length))
     .slice(0, 4);
   $("cards").replaceChildren(
-    ...cards.map(([, symbol, color, text]) => {
+    ...cards.map(([key, symbol, color, text]) => {
       const b = node("button", undefined, "card"),
         tile = node("span", undefined, "tile " + color);
       tile.append(icon(symbol));
-      b.append(tile, node("span", text), icon("arrow"));
+      const source = node("small", pretty(key), "topic");
+      source.setAttribute("aria-hidden", "true");
+      b.setAttribute("aria-label", text);
+      b.append(tile, node("span", text), source, icon("arrow"));
       b.onclick = () => {
         if (!busy) {
           $("query").value = text;
@@ -337,7 +344,12 @@ $("shuffle").onclick = () => {
 function controls() {
   $("send").disabled = busy || syncing || !docs.length;
   $("sync").disabled = busy || syncing;
+  $("sync").setAttribute("aria-busy", syncing);
+  $("recent").disabled = busy || syncing;
+  $("scope").disabled = busy || syncing;
+  $("files").inert = busy || syncing;
   $("new").disabled = busy;
+  $("quickNew").disabled = busy;
   $("query").disabled = busy;
   $("examples").inert = busy || syncing;
 }
@@ -366,8 +378,10 @@ async function refresh() {
     skipped + " skipped " + (skipped === 1 ? "file" : "files"),
   );
   $("intro").textContent = docs.length
-    ? "Get answers with sources from your " +
-      (drive ? "Google Drive." : "local files.")
+    ? "Answers with sources from " +
+      docs.length +
+      (drive ? " Drive" : " local") +
+      (docs.length === 1 ? " document." : " documents.")
     : "Sync your folder to start asking questions.";
   $("sync").replaceChildren(
     icon("refresh"),
@@ -423,6 +437,7 @@ $("new").onclick = () => {
   choose(null);
   window.scrollTo(0, 0);
 };
+$("quickNew").onclick = () => $("new").click();
 function size() {
   const q = $("query");
   q.style.height = "auto";
@@ -436,12 +451,99 @@ $("query").onkeydown = (e) => {
     $("composer").requestSubmit();
   }
 };
-function citation(e) {
-  const d = node("details");
-  d.append(
-    node("summary", e.file_name + " · " + e.location),
-    node("blockquote", e.chunk_text),
+// A question can be reloaded for editing. Keep its exact scope and no answer data.
+const recent = [];
+if (!/Mac|iPhone|iPad/.test(navigator.platform))
+  $("shortcut").textContent = "Ctrl K";
+document.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !dialog.open) {
+    e.preventDefault();
+    if (!busy) $("new").click();
+  }
+});
+function editQuestion(query, scope) {
+  if (busy || syncing) return;
+  const file = docs.find((f) => f.doc_id === scope?.doc_id);
+  if (scope && !file) {
+    dialog.close();
+    drawer(false);
+    notify("This document is no longer indexed.", true);
+    return;
+  }
+  choose(file || null);
+  $("query").value = query;
+  size();
+  $("query").select();
+  $("composer").scrollIntoView({ block: "nearest" });
+}
+$("recent").onclick = () => {
+  const buttons = recent.map(({ query, scope }) => {
+    const b = node("button", undefined, "pick");
+    const t = node("span", query);
+    t.append(node("small", scope ? pretty(scope.file_name) : "All documents"));
+    b.append(icon("history"), t);
+    b.onclick = () => editQuestion(query, scope);
+    return b;
+  });
+  const clear = node("button", "Clear recent questions", "retry");
+  clear.onclick = () => {
+    recent.length = 0;
+    dialog.close();
+  };
+  show(
+    "Recent questions",
+    node(
+      "p",
+      recent.length
+        ? "Select a question to edit it. This list clears when you reload."
+        : "Questions you ask in this tab will appear here until you reload.",
+    ),
+    ...buttons,
+    ...(recent.length ? [clear] : []),
   );
+};
+function renderAnswer(reply, answer) {
+  // Break labelled policy sections into paragraphs without accepting model HTML.
+  const parts = answer.split(/(?<=[.!?])\s+(?=[A-Z][\w -]{1,30}: )/);
+  if (parts.length < 2) {
+    reply.textContent = answer;
+    return;
+  }
+  reply.replaceChildren();
+  for (const part of parts) {
+    const line = node("span", undefined, "fact");
+    const label = part.match(/^[A-Z][\w -]{1,30}: /)?.[0] || "";
+    if (label) line.append(node("strong", label));
+    line.append(part.slice(label.length));
+    reply.append(line);
+  }
+}
+function citation(e, answer) {
+  const d = node("details");
+  const summary = node("summary");
+  summary.append(
+    fileIcon(e.file_name),
+    node("span", e.file_name),
+    node("small", e.location),
+    icon("down"),
+  );
+  const quote = node("blockquote");
+  // Highlight overlapping quantities without altering the source text.
+  const quantity =
+    /\b\d[\d,]*(?:\.\d+)?(?: (?:working )?(?:days?|hours?|years?|percent|characters?|june))?\b/gi;
+  const norm = (n) => n.toLowerCase().replaceAll(",", "");
+  const numbers = new Set((answer.match(quantity) || []).map(norm));
+  let cursor = 0;
+  for (const match of e.chunk_text.matchAll(quantity)) {
+    if (!numbers.has(norm(match[0]))) continue;
+    quote.append(
+      e.chunk_text.slice(cursor, match.index),
+      node("mark", match[0]),
+    );
+    cursor = match.index + match[0].length;
+  }
+  quote.append(e.chunk_text.slice(cursor));
+  d.append(summary, quote);
   if (e.source === "gdrive") {
     const a = node("a", "Open in Google Drive ↗");
     a.href = "https://drive.google.com/open?id=" + encodeURIComponent(e.doc_id);
@@ -475,6 +577,7 @@ $("composer").onsubmit = async (event) => {
   head.prepend(logo);
   const reply = node("p", "Searching your documents…", "answer");
   reply.setAttribute("role", "status");
+  reply.classList.add("loading");
   if (scope) turn.append(node("small", scope.path));
   turn.append(node("h2", query, "question"), head, reply);
   $("thread").append(turn);
@@ -483,7 +586,19 @@ $("composer").onsubmit = async (event) => {
   window.scrollTo(0, document.body.scrollHeight);
   try {
     const data = await request("/ask", { query, doc_id: scope?.doc_id });
-    reply.textContent = data.answer;
+    const prev = recent.findIndex(
+      (r) => r.query === query && r.scope?.doc_id === scope?.doc_id,
+    );
+    if (prev >= 0) recent.splice(prev, 1);
+    recent.unshift({ query, scope });
+    if (recent.length > 15) recent.pop();
+    const edit = node("button", undefined, "icon");
+    edit.title = "Edit question";
+    edit.setAttribute("aria-label", edit.title);
+    edit.append(icon("edit"));
+    edit.onclick = () => editQuestion(query, scope);
+    head.append(edit);
+    renderAnswer(reply, data.answer);
     if (data.evidence.length) {
       const copy = node("button", undefined, "icon");
       copy.append(icon("copy"));
@@ -498,7 +613,14 @@ $("composer").onsubmit = async (event) => {
         }
       };
       head.append(copy);
-      turn.append(...data.evidence.map(citation));
+      turn.append(
+        node(
+          "div",
+          data.evidence.length === 1 ? "Source" : "Sources",
+          "sources",
+        ),
+        ...data.evidence.map((e) => citation(e, data.answer)),
+      );
     } else
       turn.append(
         node(
@@ -525,6 +647,7 @@ $("composer").onsubmit = async (event) => {
     };
     turn.append(retry);
   } finally {
+    reply.classList.remove("loading");
     busy = false;
     controls();
     if (!mobile.matches && !dialog.open)

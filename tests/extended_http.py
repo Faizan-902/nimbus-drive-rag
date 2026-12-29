@@ -54,6 +54,55 @@ CASES = [
     ("What is the stock price of Nimbus Retail?", None, ["couldn't find"]),
     ("Which city is the headquarters in?", None, ["couldn't find"]),
     ("What does the leave policy say about carry forward?", "Leave_Policy", ["10"]),
+    ("How long is CCTV footage retained?", "Compliance_Policy", ["30 days"]),
+    ("How many years do we keep customer invoices?", "Compliance_Policy", ["8 years"]),
+    (
+        "What is the deadline for annual compliance training?",
+        "Compliance_Policy",
+        ["30 june"],
+    ),
+    (
+        "What is the notice period for terminating the Kaveri Logistics agreement?",
+        "Vendor_Agreement_Scanned.pdf",
+        ["60 days"],
+    ),
+    (
+        "What is the penalty for late delivery by Kaveri Logistics?",
+        "Vendor_Agreement_Scanned.pdf",
+        ["2 percent"],
+    ),
+    (
+        "When should I file a police report for a stolen laptop?",
+        "IT_Security_SOP.txt",
+        ["24 hours"],
+    ),
+    ("Is MFA mandatory?", "IT_Security_SOP.txt", ["mandatory"]),
+    (
+        "What is the refund processing time after approval?",
+        "Refund_Policy.pdf",
+        ["7 working days"],
+    ),
+    (
+        "Can customers request a refund for perishable goods?",
+        "Refund_Policy.pdf",
+        ["no"],
+    ),
+    ("Is there a restocking fee on returns?", "Refund_Policy.pdf", ["none"]),
+    ("What is the hotel rate for G7 Tier 4?", None, ["couldn't find"]),
+    (
+        "What is the local travel limit for G8 Tier 1?",
+        "Travel_Expense_Policy.pdf",
+        ["1160"],
+    ),
+    ("How many casual leaves do contract employees get?", "Leave_Policy", ["6"]),
+    ("Can an employee get 25 earned days off as an intern?", "Leave_Policy", ["6"]),
+    ("What is the remote work allowance?", None, ["couldn't find"]),
+    ("How many earned leaves can I carry forward?", "Leave_Policy", ["10"]),
+    (
+        "What is the minimum grade for business class flight reimbursement?",
+        None,
+        ["couldn't find"],
+    ),
 ]
 
 

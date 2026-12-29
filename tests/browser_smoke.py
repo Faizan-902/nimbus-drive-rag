@@ -25,6 +25,17 @@ with sync_playwright() as p:
     expect(page.locator(".answer").last).to_contain_text("14 days", timeout=90000)
     page.locator("summary").first.click()
     visible("Open in Google Drive")
+    expect(page.locator("mark").first).to_have_text("14 days")
+    click("Edit question")
+    expect(page.locator("#query")).to_have_value("What is our refund policy?")
+    page.keyboard.press("Control+k")
+    expect(page.locator("#welcome")).to_be_visible()
+    click("Recent questions")
+    page.locator("dialog .pick").first.click()
+    expect(page.locator("#query")).to_have_value("What is our refund policy?")
+    click("Ask question")
+    expect(page.locator(".answer").last).to_contain_text("14 days", timeout=90000)
+    page.locator("summary").first.click()
     assert (
         page.locator("details a")
         .first.get_attribute("href")
@@ -65,6 +76,23 @@ with sync_playwright() as p:
     click("Try again")
     expect(page.locator(".answer").last).to_contain_text("14 days", timeout=90000)
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.locator("summary").last.click()
+    expect(page.locator("details[open]")).to_be_visible()
+    assert (
+        page.locator("details[open]").bounding_box()["y"]
+        + page.locator("details[open]").bounding_box()["height"]
+        <= page.locator("#composer").bounding_box()["y"]
+    )
+    click("Start new question")
+    click("Toggle documents")
+    click("Recent questions")
+    page.locator("dialog .pick").filter(has_text="intern").click()
+    expect(page.locator("#scopeLabel")).to_have_text("Leave Policy")
+    click("Toggle documents")
+    click("Recent questions")
+    click("Clear recent questions")
+    click("Recent questions")
+    assert page.locator("dialog .pick").count() == 0
     print("Browser errors", errors)
     assert not errors
     b.close()
