@@ -48,6 +48,28 @@ def tokens(text):
     return set(re.findall(r"[a-z0-9]+", text.lower())) - STOP
 
 
+def normalize_query(query):
+    query = re.sub(r"\btier[ -]?(\d+)\b", r"Tier \1", query, flags=re.IGNORECASE)
+    query = re.sub(r"\bG[ -](\d+)\b", r"G\1", query, flags=re.IGNORECASE)
+    query = re.sub(r"\bcontractors?\b", "contract", query, flags=re.IGNORECASE)
+    return query
+
+
+def query_terms(query):
+    words = tokens(normalize_query(query))
+    return {
+        w[:-1] if len(w) > 4 and w.endswith("s") and not w.endswith("ss") else w
+        for w in words
+    }
+
+
+def table_cells(item):
+    cells = item["chunk_text"].split(" | ")
+    if len(cells) < 2 or not all(":" in cell for cell in cells):
+        return []
+    return cells
+
+
 def retrieve(query, file_name=None, doc_id=None):
     rows = list(load(file_name, doc_id))
     if not rows:
@@ -57,24 +79,89 @@ def retrieve(query, file_name=None, doc_id=None):
     index = faiss.IndexFlatIP(matrix.shape[1])
     index.add(matrix)
     scores, ids = index.search(query_vector(query)[None, :], len(rows))
-    words = tokens(query)
+    words = query_terms(query)
     ranked = []
     for similarity, idx in zip(scores[0], ids[0]):
         item = docs[idx]
         terms = tokens(item["file_name"] + " " + item["chunk_text"])
         # Exact numeric keys prevent an unknown grade or tier matching a nearby row.
-        if " | " in item["chunk_text"]:
-            key = tokens(item["chunk_text"].split(" | ", 1)[0])
+        cells = table_cells(item)
+        if (
+            " | " in item["chunk_text"]
+            and not cells
+            and any(re.fullmatch(r"g\d+", word) and word not in terms for word in words)
+        ):
+            continue
+        if cells:
+            key = tokens(cells[0])
             identifiers = {w for w in words if any(ch.isdigit() for ch in w)}
             if not identifiers <= key:
                 continue
         terms |= {word[:-1] for word in terms if len(word) > 4 and word.endswith("s")}
         overlap = len(words & terms) / max(len(words), 1)
-        ranked.append((float(similarity) + 0.38 * overlap, item))
+        score = float(similarity) + 0.40 * overlap
+        if cells and query_terms(cells[0].partition(":")[2]) <= words:
+            score += 0.18
+        ranked.append((score, item))
     ranked.sort(key=lambda pair: pair[0], reverse=True)
     return [
         item for score, item in ranked[:4] if score >= max(0.71, ranked[0][0] - 0.045)
     ]
+
+
+def lookup(query, hits):
+    """Resolve straightforward entitlement and rate questions from labelled cells."""
+    cells = table_cells(hits[0])
+    if not cells:
+        return None
+    label, _, value = cells[0].partition(":")
+    words = query_terms(query)
+    columns = []
+    for cell in cells[1:]:
+        field = query_terms(cell.partition(":")[0]) - {"inr"}
+        if field and field <= words:
+            columns.append(cell)
+    if not columns:
+        return None
+    if not query_terms(value) <= words:
+        if label.casefold() == "grade and city tier":
+            return {
+                **UNKNOWN,
+                "answer": "Please specify both the grade and the city tier so I can look up the rate.",
+            }
+        return None
+    # A modifier outside the named row/fields may change the question (e.g. payout).
+    fillers = {
+        "leave",
+        "employee",
+        "entitlement",
+        "days",
+        "day",
+        "can",
+        "take",
+        "per",
+        "year",
+        "annual",
+        "entitled",
+        "receive",
+        "have",
+        "staff",
+        "number",
+        "much",
+        "limit",
+        "cap",
+        "allowance",
+        "rate",
+        "cost",
+        "maximum",
+        "city",
+    }
+    covered = query_terms(cells[0])
+    for column in columns:
+        covered.update(query_terms(column.partition(":")[0]))
+    if words - covered - fillers or any(table_cells(hit) for hit in hits[1:]):
+        return None
+    return {"answer": ". ".join([cells[0], *columns]) + ".", "citations": [1]}
 
 
 SCHEMA = {
@@ -100,6 +187,14 @@ def ask(query, file_name=None, doc_id=None):
     hits = retrieve(query, file_name, doc_id)
     if not hits:
         return UNKNOWN
+    # Do not substitute a penalty for a different event in the same agreement.
+    event = re.search(r"\blate (\w+)", query, re.IGNORECASE)
+    if (
+        event
+        and "penalty" in tokens(query)
+        and not any(event[0].casefold() in hit["chunk_text"].casefold() for hit in hits)
+    ):
+        return UNKNOWN
     context = [
         {"id": i, "title": hit["file_name"], "text": hit["chunk_text"]}
         for i, hit in enumerate(hits, 1)
@@ -107,7 +202,9 @@ def ask(query, file_name=None, doc_id=None):
     guidance = ""
     if "|" in hits[0]["chunk_text"]:
         guidance = " For a table lookup write a full sentence stating the requested value in digits."
-    elif re.search(r"(?m)^1\. ", hits[0]["chunk_text"]):
+    elif re.search(r"(?m)^1\. ", hits[0]["chunk_text"]) and not (
+        {"minimum", "length", "maximum"} & tokens(query)
+    ):
         guidance = " Quote the relevant numbered steps exactly, including any conditions. Start with the procedure title."
     response = post(
         "chat",
@@ -146,6 +243,11 @@ If evidence does not answer the question, return an empty answer and citations [
         raise InvalidAnswer(
             "The model returned an unreadable answer. Please try again."
         ) from exc
+    exact = lookup(query, hits)
+    if exact and "sources" in exact:
+        return exact
+    if exact:
+        output = exact
     ids = list(dict.fromkeys(output["citations"]))
     if (
         not output["answer"].strip()
@@ -154,14 +256,6 @@ If evidence does not answer the question, return an empty answer and citations [
     ):
         return UNKNOWN
     used = [hits[i - 1] for i in ids]
-    # For a cited, unambiguous table lookup preserve the exact column and units.
-    if len(used) == 1 and "|" in used[0]["chunk_text"]:
-        cells = used[0]["chunk_text"].split(" | ")
-        wanted = [
-            cell for cell in cells[1:] if tokens(cell.partition(":")[0]) & tokens(query)
-        ]
-        if len(wanted) == 1 and tokens(cells[0].partition(":")[2]) & tokens(query):
-            output["answer"] = cells[0] + ". " + wanted[0] + "."
     if not re.search(r"\w", output["answer"]):
         return UNKNOWN
     evidence = [

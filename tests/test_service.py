@@ -346,3 +346,81 @@ def test_bad_docx_xml(folder):
     (folder / "ok.txt").write_text("Hello Nimbus")
     report = store.sync(Local(folder))
     assert report["indexed"] == 1 and report["skipped"] == {"broken.docx": "invalid"}
+
+
+def test_many_edits_and_removals(folder):
+    # Distinct identities, repeated basenames and five alternating generations.
+    paths = []
+    for i in range(200):
+        directory = folder / str(i)
+        directory.mkdir()
+        path = directory / "policy.txt"
+        path.write_text(f"Policy {i}")
+        paths.append(path)
+    connector = Local(folder)
+    assert store.sync(connector)["indexed"] == 200
+    for generation in range(5):
+        for i, path in enumerate(paths):
+            action = (generation + i) % 5
+            if action == 0:
+                path.unlink(missing_ok=True)
+            elif action == 1:
+                path.write_text(f"Revision {generation} item {i}")
+            elif action == 2:
+                paths[i] = path.rename(path.with_name(f"new-{generation}.txt"))
+        expected = {
+            str(p.relative_to(folder)): p.read_text() for p in paths if p.exists()
+        }
+        summary = store.sync(connector)
+        assert summary["chunks"] == len(expected) == 160
+        assert {row["path"]: row["chunk_text"] for row, _ in store.load()} == expected
+        assert store.sync(connector)["reused"] == 160
+
+
+def test_dense_embeddings(monkeypatch):
+    from embedding import ollama
+
+    def fake(endpoint, **kwargs):
+        texts = kwargs["input"]
+        if max(map(len, texts)) > 5:
+            raise httpx.HTTPStatusError(
+                "context",
+                request=httpx.Request("POST", "http://localhost"),
+                response=httpx.Response(
+                    400, json={"error": "the input length exceeds the context length"}
+                ),
+            )
+        return {"embeddings": [[1, 0] if t.startswith("a") else [0, 1] for t in texts]}
+
+    monkeypatch.setattr(ollama, "post", fake)
+    vectors = ollama.embed(["a", "aaaaabbbbb", "b"])
+    np.testing.assert_allclose(vectors, [[1, 0], [2**-0.5, 2**-0.5], [0, 1]], rtol=1e-6)
+
+
+def test_exact_rows_and_missing_keys(folder, monkeypatch):
+    (folder / "travel.txt").write_text(
+        "Grade and city tier: G7, Tier 2 | Hotel (INR): 6400 | Meals (INR): 1450"
+    )
+    (folder / "header.txt").write_text(
+        "Grade and city tier | Hotel (INR) | Meals (INR)"
+    )
+    (folder / "leave.txt").write_text("Employment type: Intern | Earned: 6 | Sick: 4")
+    (folder / "vendor.txt").write_text("Late delivery penalty: 2 percent per week")
+    store.sync(Local(folder))
+    monkeypatch.setattr(
+        answer,
+        "post",
+        lambda *a, **kw: {"message": {"content": '{"answer":"guess","citations":[1]}'}},
+    )
+    assert (
+        "Sick: 4"
+        in answer.ask("How many sick leaves do interns get?", "leave.txt")["answer"]
+    )
+    fees = answer.ask("Hotel and meals for G7 Tier2?", "travel.txt")
+    assert "6400" in fees["answer"] and "1450" in fees["answer"]
+    assert not answer.ask("Hotel cap for G7?", "travel.txt")["sources"]
+    for f in ("header.txt", "travel.txt"):
+        assert answer.ask("Hotel for G99 Tier 2?", f) == answer.UNKNOWN
+    assert (
+        answer.ask("What is the late payment penalty?", "vendor.txt") == answer.UNKNOWN
+    )

@@ -23,13 +23,26 @@ Tested on Docker Desktop with Engine 29.9.2, Compose v5.6.1 and a Linux ARM64 im
 | Test | Observed result |
 |---|---|
 | Build, startup, schema health check and pip check | Passed |
-| Offline pytest inside the image with networking disabled | 13/13 passed |
+| Offline pytest inside the image with networking disabled | 16/16 passed |
 | Live Drive test inside a fresh container | 11/11 passed, 9 indexed documents, 4 expected skips, 83 chunks, 13 reused on repeat sync |
 | Host HTTP test against the published port | 11/11 passed with source and evidence checks. Blank input returned 422. |
 | Compose container replacement | SQLite integrity check passed and all 83 chunks survived. A filename-filtered refund question returned 14 days before re-sync. The next sync reused 13 records. |
 | Simulated Drive change test inside Docker | 22/22 passed across two rounds. The edited file was reindexed, the renamed file reused and the deleted file removed. |
 
 The live Docker tests made read-only requests against the original Drive folder. The live mutation run below used the native Python environment and disposable Drive copies. These suites repeat the same 11 questions. Docker testing covered the Mac ARM64 environment only. The FastAPI TestClient dependency emitted a deprecation warning during tests.
+
+## Extended testing
+
+| Scenario | Observed result |
+|---|---|
+| Original and additional HTTP questions | 11/11 and 24/24 passed on the original Drive index. The additional suite checked answer terms, sources, numeric evidence, clarification and abstention with three workers. |
+| All sample table cells | 117/117 matched the expected row and field, covering 36 travel rows and 3 leave rows, each with 3 fields. This checks embedding, retrieval and cell selection against the index. It does not independently validate PDF extraction or run 117 LLM generations. |
+| Concurrent HTTP requests | 16 workers, 304 expected responses. One sync succeeded and three returned 409. 100 snapshot reads and 100 unknown-document queries succeeded, and 100 blank queries returned 422. The 95th percentile was 32 ms for the 300 lightweight requests on the final local run. This excludes sync and model inference. |
+| File churn | 200 initial files with duplicate basenames, five rounds of edits, renames, deletions and re-additions, 160 current passages each round. Every path and passage matched the filesystem. Repeated syncs reused all current files. This offline test uses synthetic vectors. |
+| Dense input | An isolated Docker index with real Ollama indexed 900 CJK characters, 900 alternating digits and punctuation, and a normal text file. All three stored passages matched their inputs and the next sync reused all three. |
+| Original regression checks | 16/16 offline tests passed on the host and in Docker. Both simulated Drive rounds passed 22/22 combined. Desktop and mobile browser smoke checks passed. |
+
+The first probes exposed compact tier notation, incomplete rate questions, plural employment categories, a missing password-length result and confusion between late payment and late delivery. Retrieval now normalizes common variants and favors full row keys. A matching labelled row can supply multiple exact cells. The server asks for missing travel keys and checks that a named late event appears in evidence. These are English-language heuristics. The new questions are regression cases used during tuning, so these results cannot estimate accuracy on unseen documents.
 
 ## Workspace and PDF checks
 
@@ -55,7 +68,7 @@ Run `python -m tests.live_drive` for the read-only original folder test. See the
 ## Measured results
 
 - Python 3.12.13 on Apple silicon. Ollama model IDs 468836162de7 for embeddings and a80c4f17acd5 for generation. Temperature 0 and seed 42. Generation can still vary.
-- **13 pytest tests passed**. Dependency deprecation warnings came from Starlette TestClient and native bindings. Ruff and uv pip check passed.
+- **16 pytest tests passed**. Dependency deprecation warnings came from Starlette TestClient and native bindings. Ruff and uv pip check passed.
 - **22/22 local checks** in [results.json](examples/results.json) and **22/22 simulated Drive checks** in [drive-simulation.json](examples/drive-simulation.json). Each run uses the same 11 questions twice. Checks compare expected filenames and key phrases or empty source lists. These are regression checks on known examples, not independent accuracy estimates. The reports omit the long evidence arrays.
 - 16 entries minus two archived files and one restricted file left 13 candidates. Four skips covered password protection, corrupt PDF, empty text and unsupported PNG. Nine documents produced 83 chunks. The unchanged sync reused all 13 records. After replacing the refund PDF, renaming the SOP and trashing the leave file, one version was reindexed, 11 records reused and one removed. 79 chunks remained. The connector uses Drive's SHA-256 checksum for binary files when available. A separate HTTP regression test verifies that a metadata-only rename with a higher version does not cause a download. Native Docs and files without checksums use the Drive version and may be reprocessed after a rename.
 - The scanned agreement used OCR. The Latin-1 file retained accented text. The supplier instruction claiming a 365-day refund window was removed before embedding. No compensation text entered the index.

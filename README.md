@@ -110,9 +110,9 @@ POST /ask
 ```
 
 - The Drive adapter follows page tokens, walks subfolders and exports Google Docs as DOCX to keep tables. The sample adapter uses filesystem IDs and content hashes. Archive and Restricted are excluded at traversal by folder name. This policy assumes a shared audience and a trusted folder layout.
-- Normalize Unicode and whitespace, strip known repeated headers and overt injected instructions, and decode UTF-8 with Latin-1 fallback. Apply RapidOCR to image-only PDF pages. Text windows stay within a page or logical block, prefer line or sentence endings, and overlap by up to about 100 characters. Table rows repeat their headers.
+- Normalize Unicode and whitespace, strip known repeated headers and overt injected instructions, and decode UTF-8 with Latin-1 fallback. Apply RapidOCR to image-only PDF pages. Text windows stay within a page or logical block, prefer line or sentence endings, and overlap by up to about 100 characters. Table rows repeat their headers. If Ollama rejects an input for exceeding its token window, the embedder isolates the long input, recursively embeds both halves and normalizes their mean. The complete passage stays available for citations.
 - SQLite persists extracted documents as chunks, vectors, IDs, paths and versions. For binary files the connector compares SHA-256 checksums when available. Native Google Docs and files without a checksum use Drive versions. An unchanged content identifier avoids downloading, parsing and embedding. Missing IDs are removed after a complete listing. Replacement cascades to old chunks. Model calls happen before publication. Async routes run blocking work in a thread pool. One process owns the sync lock.
-- FAISS IndexFlatIP uses inner products of unit vectors, equal to cosine similarity. A lexical bonus rewards exact identifiers. The query embedding cache holds 256 entries. Answers are regenerated so edits appear immediately after sync. See [verification](VERIFICATION.md) for evidence and limitations.
+- FAISS IndexFlatIP uses inner products of unit vectors, equal to cosine similarity. A lexical bonus rewards term overlap and a further bonus favors fully specified table keys. For straightforward table lookups the server copies requested cells from an unambiguous matching row. It asks for a missing grade or tier when needed. A penalty for one late event cannot establish the penalty for a different event. The query embedding cache holds 256 entries. Answers are regenerated so edits appear immediately after sync. See [verification](VERIFICATION.md) for evidence and limitations.
 
 ## Tests
 
@@ -163,6 +163,20 @@ To test the interface, use Chrome and a running instance on port 8000 with the o
 ```sh
 uv run --with playwright python tests/browser_smoke.py
 ```
+
+### Extended checks
+
+Run these from the host against the original, synced sample folder on port 8000. Run one command at a time. The concurrency check starts four sync requests, so let any existing sync finish first.
+
+```sh
+python -m tests.extended_http
+python -m tests.concurrent_http
+docker compose exec -T api python - < tests/table_sweep.py
+```
+
+The extended suite asks 24 questions with three workers. The concurrency suite checks 304 requests, including invalid input and overlapping syncs. The table sweep checks 117 cell lookups against the stored rows using real query embeddings. It skips answer generation. See [test results and limitations](VERIFICATION.md#extended-testing).
+
+### Simulated Drive changes
 
 To exercise edits, renames and deletions with a simulated Drive transport and real local models, run this command with the sample folder on your Mac. The container makes changes only to temporary copies.
 
