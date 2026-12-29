@@ -7,6 +7,7 @@ from zipfile import BadZipFile
 import pymupdf
 from docx import Document
 from docx.table import Table
+from lxml.etree import XMLSyntaxError
 
 
 class Skip(Exception):
@@ -120,7 +121,13 @@ def extract(kind, data):
             for loc, part in segments(kind, data)
             for chunk in windows(part)
         ]
-    except (pymupdf.FileDataError, BadZipFile, ValueError, KeyError) as exc:
+    except (
+        pymupdf.FileDataError,
+        BadZipFile,
+        XMLSyntaxError,
+        ValueError,
+        KeyError,
+    ) as exc:
         raise Skip("invalid") from exc
     if not chunks:
         raise Skip("empty")

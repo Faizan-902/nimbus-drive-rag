@@ -303,3 +303,46 @@ def test_drive_incremental_downloads(folder):
         ("policy.txt", "10 days"),
         ("renamed.txt", "SOP"),
     }
+
+
+def test_workspace(folder, monkeypatch):
+    client = TestClient(main.app)
+    assert "Ask your documents" in client.get("/").text
+    for name in ["app.js", "app.css", "logo.svg", "flight.svg"]:
+        assert client.get("/assets/" + name).status_code == 200
+    assert client.get("/library").json()["synced_at"] is None
+    for name in ["one", "two"]:
+        (folder / name).mkdir()
+        (folder / name / "rules.txt").write_text("Test policy " + name)
+    client.post("/sync-drive").raise_for_status()
+    library = client.get("/library").json()
+    assert library["synced_at"] and library["chunks"] == 2
+    assert library["mode"] == "local" and library["folder_id"] is None
+    first, second = library["files"]
+    assert first["file_name"] == second["file_name"]
+    assert "chunk_text" not in first and "embedding" not in first
+
+    def chat(*args, **kwargs):
+        assert "policy two" in str(kwargs) and "policy one" not in str(kwargs)
+        return {"message": {"content": '{"answer":"two","citations":[1]}'}}
+
+    monkeypatch.setattr(answer, "post", chat)
+    body = {"query": "policy", "doc_id": second["doc_id"]}
+    assert (
+        client.post("/ask", json=body).json()["evidence"][0]["doc_id"]
+        == second["doc_id"]
+    )
+    monkeypatch.setattr(
+        answer, "post", lambda *args, **kwargs: {"message": {"content": "bad json"}}
+    )
+    assert client.post("/ask", json=body).status_code == 502
+
+
+def test_bad_docx_xml(folder):
+    from zipfile import ZipFile
+
+    with ZipFile(folder / "broken.docx", "w") as package:
+        package.writestr("[Content_Types].xml", "<broken>")
+    (folder / "ok.txt").write_text("Hello Nimbus")
+    report = store.sync(Local(folder))
+    assert report["indexed"] == 1 and report["skipped"] == {"broken.docx": "invalid"}

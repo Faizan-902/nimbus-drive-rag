@@ -15,6 +15,8 @@ def connect():
     db = sqlite3.connect(path, timeout=30)
     db.execute("PRAGMA foreign_keys=ON")
     db.executescript("""
+    CREATE TABLE IF NOT EXISTS sync_state(
+        singleton INTEGER PRIMARY KEY CHECK(singleton=1), synced_at TEXT);
     CREATE TABLE IF NOT EXISTS files(
         doc_id TEXT PRIMARY KEY, file_name TEXT, path TEXT, source TEXT, version TEXT, status TEXT);
     CREATE TABLE IF NOT EXISTS chunks(
@@ -50,6 +52,9 @@ def sync(connector):
         vectors = embed([text for _, _, text in pending])
         # Publish all edits and removals together only after every external call succeeded.
         with db:
+            db.execute(
+                "INSERT OR REPLACE INTO sync_state VALUES(1,strftime('%Y-%m-%dT%H:%M:%SZ','now'))"
+            )
             db.executemany(
                 "DELETE FROM files WHERE doc_id=?", [(key,) for key in removed]
             )
@@ -74,15 +79,31 @@ def sync(connector):
         }
 
 
-def load(file_name=None):
+def library():
+    """Read the last committed snapshot without loading vectors or contacting Drive."""
+    with closing(connect()) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("BEGIN")
+        stamp = db.execute("SELECT synced_at FROM sync_state").fetchone()
+        files = db.execute("""SELECT doc_id, file_name, path, source, status
+            FROM files ORDER BY file_name COLLATE NOCASE, path""")
+        return {
+            "synced_at": stamp[0] if stamp else None,
+            "files": [dict(row) for row in files],
+            "chunks": db.execute("SELECT count(*) FROM chunks").fetchone()[0],
+            "mode": "local" if os.getenv("LOCAL_DIR") else "gdrive",
+            "folder_id": None
+            if os.getenv("LOCAL_DIR")
+            else os.getenv("DRIVE_FOLDER_ID"),
+        }
+
+
+def load(file_name=None, doc_id=None):
     with closing(connect()) as db:
         db.row_factory = sqlite3.Row
         sql = "SELECT * FROM files JOIN chunks USING(doc_id)"
-        rows = (
-            db.execute(sql + " WHERE file_name=?", (file_name,))
-            if file_name
-            else db.execute(sql)
-        )
+        sql += " WHERE (? IS NULL OR file_name=?) AND (? IS NULL OR doc_id=?)"
+        rows = db.execute(sql, (file_name, file_name, doc_id, doc_id))
         for row in rows:
             item = dict(row)
             vector = np.frombuffer(item.pop("embedding"), dtype="float32")

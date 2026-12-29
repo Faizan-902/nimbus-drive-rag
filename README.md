@@ -4,6 +4,20 @@ A single-user FastAPI service that answers questions over one Google Drive folde
 
 [Run with Docker Compose](#docker-compose-with-live-google-drive) · [Verification report](VERIFICATION.md)
 
+![Nimbus workspace with the sample document library and suggested questions](docs/workspace.png)
+
+## Ask a question
+
+After starting Nimbus with [Docker](#docker-compose-with-live-google-drive) or [Python](#run-on-a-mac), open [the workspace](http://127.0.0.1:8000/). Keep this single-user app on localhost. Anyone who can reach it can query the index and see file metadata.
+
+1. Click **Sync Drive**. In local mode the button says **Sync files**. Open the library details to see the last successful sync, passage count and skipped files.
+2. Try **What is our refund policy?** with the sample library. Expand the citation to read the passage. Drive sources link to the original file.
+3. To test a new PDF, click **Open Drive folder**, upload the PDF there and wait for the upload to finish. Click **Sync Drive** again. Search for its filename in the sidebar and select it. On a phone, open the document menu first.
+4. Ask about a fact specific to that PDF. Check its filename, page and passage in the answer. If it is missing, check the skipped files and confirm the service account can read it. Changes become searchable after a successful sync.
+5. Choose **All documents** to clear the filter. **New question** clears the on-screen answers. Each question is independent, so include the subject each time.
+
+The interface uses plain HTML, CSS and JavaScript served by FastAPI. No frontend build is required. `GET /library` reads the last committed SQLite snapshot. Only syncing contacts Drive for updates. The question box calls `POST /ask` with a query and, when selected, a document ID. The example cards use known sample filenames and can disappear with a different collection.
+
 ## Run on a Mac
 
 Use Python 3.12 and Ollama. Run commands from this repository. Start the Ollama desktop app or run `ollama serve` in another terminal. Pull missing models once.
@@ -31,13 +45,13 @@ curl -fsS http://127.0.0.1:8000/ask -H 'Content-Type: application/json' \
   -d '{"query":"What is the hotel limit for grade G7 in a Tier 2 city?","file_name":"Travel_Expense_Policy.pdf"}'
 ```
 
-The optional file_name filter matches exactly. Each successful answer includes source names and evidence with document ID, source, location and original normalized passage. For example, with evidence omitted for brevity,
+The optional `file_name` filter matches exactly. For duplicate filenames, pass a `doc_id` from `GET /library`. Omit both for an unrestricted question across the index. Each successful answer includes source names and evidence with document ID, source, location and original normalized passage. For example, with evidence omitted for brevity,
 
 ```json
 {"answer":"Grade and city tier: G7, Tier 2. Hotel (INR): 6400.","sources":["Travel_Expense_Policy.pdf"]}
 ```
 
-An empty index, low relevance or invalid citation produces an abstention with empty arrays. A blank or oversized question returns 422. A second concurrent sync returns 409. An upstream or indexing failure returns 503. Sync waits for the commit and reports newly indexed files, new skips, reused versions (including prior skips), removed IDs and total searchable chunks.
+An empty index, low relevance or invalid citation produces an abstention with empty arrays. A blank or oversized question returns 422. A second concurrent sync returns 409. Unreadable model answers return 502, model timeouts return 504 and other upstream or indexing failures return 503. Sync waits for the commit and reports newly indexed files, new skips, reused versions (including prior skips), removed IDs and total searchable chunks.
 
 ## Google Drive setup
 
@@ -128,7 +142,7 @@ curl -fsS "http://127.0.0.1:${NIMBUS_PORT:-8000}/ask" \
   -H 'Content-Type: application/json' -d '{"query":"What is our refund policy?"}'
 ```
 
-Open [API docs](http://127.0.0.1:8000/docs) on the default port. Compose checks that FastAPI serves its schema. A successful sync and answer additionally verify Drive and Ollama. The server listens on host loopback only. Docker Desktop reaches Ollama at `http://host.docker.internal:11434`. Set NIMBUS_OLLAMA_URL to override that address. Use a trusted endpoint because it receives questions and document text.
+Open [Nimbus](http://127.0.0.1:8000/) or [API docs](http://127.0.0.1:8000/docs) on the default port. Compose checks that FastAPI serves its schema. A successful sync and answer additionally verify Drive and Ollama. The server listens on host loopback only. Docker Desktop reaches Ollama at `http://host.docker.internal:11434`. Set NIMBUS_OLLAMA_URL to override that address. Use a trusted endpoint because it receives questions and document text.
 
 Compose mounts one credential file read-only at /run/secrets/google_adc. The non-root API process must be able to read it. Never add it to the image or repository. The source ADC may grant broader privileges than the impersonated Drive reader. Run only trusted code with that mount. If using direct service-account ADC, unset DRIVE_SERVICE_ACCOUNT. The app uses a read-only root filesystem with temporary space at /tmp and a named volume for /app/data. Protect the volume as sensitive data. Use a different COMPOSE_PROJECT_NAME for each user and corpus.
 
@@ -143,6 +157,12 @@ docker compose run --rm -T -v "$PWD/tests:/app/tests:ro" api python -m tests.liv
 ```
 
 For HTTP verification from the host, run `python -m tests.docker_http` in an environment with httpx. It needs no Google credentials on the client. The running service handles authentication. This exercises the published port and both endpoints, including an unchanged sync. To check persistence, run `docker compose up -d --force-recreate --wait api` and ask a question before syncing again.
+
+To test the interface, use Chrome and a running instance on port 8000 with the original sample Drive folder already synced. Run this separately from the HTTP checks to avoid simultaneous sync requests. Playwright is optional and runs on the host.
+
+```sh
+uv run --with playwright python tests/browser_smoke.py
+```
 
 To exercise edits, renames and deletions with a simulated Drive transport and real local models, run this command with the sample folder on your Mac. The container makes changes only to temporary copies.
 

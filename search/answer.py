@@ -48,8 +48,8 @@ def tokens(text):
     return set(re.findall(r"[a-z0-9]+", text.lower())) - STOP
 
 
-def retrieve(query, file_name=None):
-    rows = list(load(file_name))
+def retrieve(query, file_name=None, doc_id=None):
+    rows = list(load(file_name, doc_id))
     if not rows:
         return []
     docs, vectors = zip(*rows)
@@ -92,8 +92,12 @@ SCHEMA = {
 }
 
 
-def ask(query, file_name=None):
-    hits = retrieve(query, file_name)
+class InvalidAnswer(Exception):
+    pass
+
+
+def ask(query, file_name=None, doc_id=None):
+    hits = retrieve(query, file_name, doc_id)
     if not hits:
         return UNKNOWN
     context = [
@@ -129,7 +133,19 @@ If evidence does not answer the question, return an empty answer and citations [
             },
         ],
     )
-    output = json.loads(response["message"]["content"])
+    try:
+        output = json.loads(response["message"]["content"])
+        if (
+            not isinstance(output, dict)
+            or not isinstance(output.get("answer"), str)
+            or not isinstance(output.get("citations"), list)
+            or not all(type(i) is int for i in output["citations"])
+        ):
+            raise ValueError
+    except (ValueError, KeyError, TypeError) as exc:
+        raise InvalidAnswer(
+            "The model returned an unreadable answer. Please try again."
+        ) from exc
     ids = list(dict.fromkeys(output["citations"]))
     if (
         not output["answer"].strip()

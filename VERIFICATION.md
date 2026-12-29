@@ -23,13 +23,19 @@ Tested on Docker Desktop with Engine 29.9.2, Compose v5.6.1 and a Linux ARM64 im
 | Test | Observed result |
 |---|---|
 | Build, startup, schema health check and pip check | Passed |
-| Offline pytest inside the image with networking disabled | 11/11 passed |
+| Offline pytest inside the image with networking disabled | 13/13 passed |
 | Live Drive test inside a fresh container | 11/11 passed, 9 indexed documents, 4 expected skips, 83 chunks, 13 reused on repeat sync |
 | Host HTTP test against the published port | 11/11 passed with source and evidence checks. Blank input returned 422. |
 | Compose container replacement | SQLite integrity check passed and all 83 chunks survived. A filename-filtered refund question returned 14 days before re-sync. The next sync reused 13 records. |
 | Simulated Drive change test inside Docker | 22/22 passed across two rounds. The edited file was reindexed, the renamed file reused and the deleted file removed. |
 
 The live Docker tests made read-only requests against the original Drive folder. The live mutation run below used the native Python environment and disposable Drive copies. These suites repeat the same 11 questions. Docker testing covered the Mac ARM64 environment only. The FastAPI TestClient dependency emitted a deprecation warning during tests.
+
+## Workspace and PDF checks
+
+- Chrome via Playwright on desktop and a 375-pixel mobile viewport passed the sync, library details, suggestion, refund citation, single-document leave query, unsupported question, skipped-file list and help flows. A simulated 503 showed a retry action and the retried question returned a real answer. No uncaught browser errors were observed.
+- A separate local-mode Docker container started with an empty folder. Adding a fictional Project Juniper PDF produced one passage. Document-scoped questions returned INR 1,850 and the Cedar portal, both citing the PDF. A repeat sync reused the file. Deleting the temporary copy and syncing removed it and its passage. This check did not upload a file to Drive.
+- API tests cover duplicate filenames selected by ID, the library snapshot, static assets, malformed model output and invalid DOCX XML. During overlapping browser and HTTP tests the second sync returned the expected 409. Both suites passed when run separately.
 
 ## Live Drive integration
 
@@ -49,7 +55,7 @@ Run `python -m tests.live_drive` for the read-only original folder test. See the
 ## Measured results
 
 - Python 3.12.13 on Apple silicon. Ollama model IDs 468836162de7 for embeddings and a80c4f17acd5 for generation. Temperature 0 and seed 42. Generation can still vary.
-- **11 pytest tests passed**. Dependency deprecation warnings came from Starlette TestClient and native bindings. Ruff and uv pip check passed.
+- **13 pytest tests passed**. Dependency deprecation warnings came from Starlette TestClient and native bindings. Ruff and uv pip check passed.
 - **22/22 local checks** in [results.json](examples/results.json) and **22/22 simulated Drive checks** in [drive-simulation.json](examples/drive-simulation.json). Each run uses the same 11 questions twice. Checks compare expected filenames and key phrases or empty source lists. These are regression checks on known examples, not independent accuracy estimates. The reports omit the long evidence arrays.
 - 16 entries minus two archived files and one restricted file left 13 candidates. Four skips covered password protection, corrupt PDF, empty text and unsupported PNG. Nine documents produced 83 chunks. The unchanged sync reused all 13 records. After replacing the refund PDF, renaming the SOP and trashing the leave file, one version was reindexed, 11 records reused and one removed. 79 chunks remained. The connector uses Drive's SHA-256 checksum for binary files when available. A separate HTTP regression test verifies that a metadata-only rename with a higher version does not cause a download. Native Docs and files without checksums use the Drive version and may be reprocessed after a rename.
 - The scanned agreement used OCR. The Latin-1 file retained accented text. The supplier instruction claiming a 365-day refund window was removed before embedding. No compensation text entered the index.

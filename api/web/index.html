@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nimbus · Ask your documents</title>
+    <link rel="icon" href="/assets/logo.svg" />
+    <link rel="stylesheet" href="/assets/app.css" />
+    <script defer src="/assets/app.js"></script>
+  </head>
+  <body>
+    <div id="shade" hidden></div>
+    <aside id="sidebar" aria-label="Document library">
+      <div class="brand">
+        <img src="/assets/logo.svg" alt="" />Nimbus<button
+          id="closeMenu"
+          class="icon"
+          aria-label="Close navigation"
+          data-icon="close"
+        ></button>
+      </div>
+      <button class="primary" id="new" data-icon="plus">New question</button>
+      <div class="section">
+        <strong>Documents <span id="count"></span></strong
+        ><button
+          id="all"
+          class="icon"
+          data-icon="folder"
+          title="View library details"
+          aria-label="View library details"
+        ></button>
+      </div>
+      <label id="search" data-icon="search"
+        ><input
+          type="search"
+          placeholder="Find a document"
+          aria-label="Find a document"
+          id="filter"
+      /></label>
+      <div id="files"></div>
+      <button id="skips" hidden data-icon="info"></button>
+      <footer>
+        <a id="folder" target="_blank" rel="noopener noreferrer" hidden
+          ><svg viewBox="0 0 24 22" aria-hidden="true">
+            <path fill="#0f9d58" d="M0 16 9 0h6L6 16Z" />
+            <path fill="#fbbc04" d="M9 0h6l9 16h-6Z" />
+            <path fill="#4285f4" d="M0 16h24l-3 5H3Z" />
+            <path fill="#1967d2" d="M0 16h6l-3 5Z" />
+            <path fill="#ea4335" d="M18 16h6l-3 5Z" />
+            <path fill="#188038" d="M9 0h6l-3 5Z" /></svg
+          >Open Drive folder</a
+        >
+        <a href="/docs" target="_blank" rel="noopener" data-icon="code"
+          >API docs</a
+        >
+      </footer>
+    </aside>
+    <main>
+      <header>
+        <button
+          id="menu"
+          class="icon"
+          data-icon="panel"
+          aria-label="Toggle documents"
+          aria-controls="sidebar"
+        ></button>
+        <b id="title">Ask Nimbus</b>
+        <span class="space"></span>
+        <button id="status" title="View sync details"></button>
+        <button id="sync" data-icon="refresh">Sync Drive</button>
+        <button
+          id="help"
+          class="icon"
+          data-icon="help"
+          aria-label="How to use Nimbus"
+        ></button>
+      </header>
+      <div id="notice" role="status" hidden></div>
+      <div id="workspace">
+        <section id="welcome">
+          <img src="/assets/flight.svg" alt="" />
+          <h1>Ask your documents</h1>
+          <p id="intro">Get answers with sources from your Google Drive.</p>
+        </section>
+        <section
+          id="thread"
+          hidden
+          aria-label="Questions and answers"
+        ></section>
+        <form id="composer">
+          <textarea
+            id="query"
+            maxlength="500"
+            rows="2"
+            aria-label="Your question"
+            placeholder="Ask anything about your documents…"
+            required
+          ></textarea>
+          <div class="tools">
+            <button id="scope" type="button" data-icon="layers">
+              <span id="scopeLabel">All documents</span>
+            </button>
+            <span class="space"></span><small id="length"></small>
+            <button
+              type="submit"
+              id="send"
+              data-icon="up"
+              aria-label="Ask question"
+              title="Ask question (Enter)"
+            ></button>
+          </div>
+        </form>
+        <section id="examples" hidden>
+          <div class="section">
+            <strong>Suggested questions</strong
+            ><button id="shuffle" data-icon="shuffle">Shuffle</button>
+          </div>
+          <div id="cards"></div>
+        </section>
+        <p id="hint" hidden>
+          Each question is answered independently. Check the source for details.
+        </p>
+      </div>
+    </main>
+    <dialog aria-labelledby="dialogTitle">
+      <div class="section">
+        <h2 id="dialogTitle"></h2>
+        <button
+          class="icon"
+          id="close"
+          data-icon="close"
+          aria-label="Close"
+        ></button>
+      </div>
+      <div id="details"></div>
+    </dialog>
+  </body>
+</html>
